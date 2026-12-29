@@ -1,5 +1,6 @@
 /* The Cat's Meow. Colors come from the logo: tuxedo black, bib white, eye yellow, ear pink. */
 :root {
+  color-scheme: only light;
   --ink: #17151a;
   --ink-2: #4b4752;
   --ink-3: #726d7b;

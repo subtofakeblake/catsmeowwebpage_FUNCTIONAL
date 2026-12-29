@@ -286,6 +286,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">${opts.preview ? '\n  <base href="/">' : ""}
   <title>${title}</title>
   <meta name="description" content="${description}">
+  <meta name="color-scheme" content="only light">
   <meta name="theme-color" content="#ffc93c">
   <meta name="cm-version" content="${esc(c.updated)}">
   <link rel="canonical" href="${url}">

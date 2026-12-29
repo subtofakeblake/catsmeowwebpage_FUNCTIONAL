@@ -1,4 +1,5 @@
 :root {
+  color-scheme: only light;
   --ink: #17151a; --ink-2: #4b4752; --ink-3: #6f6a78; --paper: #fff; --mist: #f4f3f7; --line: #e5e3ea; --line-2: #cbc8d3;
   --yellow: #ffc93c; --yellow-2: #ffd666; --yellow-soft: #fff2cc; --danger: #b3261e; --good: #1d7a46;
   --display: "Gabarito", ui-rounded, system-ui, sans-serif;

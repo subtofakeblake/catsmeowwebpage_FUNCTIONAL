@@ -163,12 +163,13 @@ const put = (path, value) => {
 const dirty = () => !same({ ...content, updated: 0 }, { ...base, updated: 0 });
 
 const head = async () => (await gh(`${REPO}/git/ref/heads/${repo.branch}`)).object.sha;
-const contentAt = async (ref) => withAges(JSON.parse(await gh(`${REPO}/contents/content.json?ref=${encodeURIComponent(ref)}`, { raw: true })));
+const contentAt = async (ref) => tidy(JSON.parse(await gh(`${REPO}/contents/content.json?ref=${encodeURIComponent(ref)}`, { raw: true })));
 
 /* Today's ages, worked out by Netlify from its private BIRTHDAYS setting. */
 let ages = {};
 const liveAge = (name) => ages[name.trim().toLowerCase()];
 const withAges = (c) => { for (const p of c.numbers.people) p.age = liveAge(p.name) ?? p.age; return c; };
+const tidy = (c) => { c.reviews.dates ||= {}; return withAges(c); }; // versions from before review dates don't have any
 
 const loadSite = async () => {
   ages = await fetch("/api/ages", { cache: "no-store" }).then((r) => r.json()).catch(() => ({}));
@@ -178,7 +179,7 @@ const loadSite = async () => {
   undo = []; redo = []; photos = {};
   try {
     const d = JSON.parse(localStorage.getItem(DRAFT));
-    if (d?.updated === base.updated && d.content) { content = withAges(d.content); if (dirty()) setTimeout(() => toast("Your unpublished changes are still here"), 400); }
+    if (d?.updated === base.updated && d.content) { content = tidy(d.content); if (dirty()) setTimeout(() => toast("Your unpublished changes are still here"), 400); }
     else if (d) localStorage.removeItem(DRAFT);
   } catch {}
 };
@@ -248,8 +249,10 @@ const PANELS = [
     { title: "The * note", fields: [text("pricing.note.title", "Title"), rich("pricing.note.text", "Details"), rich("pricing.note.home", "Line under the prices on Home")] },
     TAB("pricing"),
   ] },
-  { id: "reviews", label: "Reviews", note: "To hide a review, go to Admin and open Reviews.", groups: [
-    { title: "Top of the page", fields: [text("reviews.heading", "Headline"), area("reviews.intro", "Intro")] }, TAB("reviews"),
+  { id: "reviews", label: "Reviews", groups: [
+    { title: "Top of the page", fields: [text("reviews.heading", "Headline"), area("reviews.intro", "Intro")] },
+    { title: "Reviews", fields: [{ type: "reviews" }] },
+    TAB("reviews"),
   ] },
   { id: "contact", label: "Contact", groups: [
     { title: "Top of the page", fields: [text("contact.heading", "Headline"), area("contact.intro", "Intro", "Also shown at the bottom of every other page.")] },
@@ -267,15 +270,13 @@ const panelOf = (path) => {
   return PANELS.find((p) => (prefixes[p.id] || [p.id]).includes(top))?.id;
 };
 const panelDirty = (p) => (prefixes[p.id] || [p.id]).some((k) => {
-  const [a, b] = [content, base].map((c) => { const x = clone(c[k]); if (k === "site") delete x.formEndpoint; if (k === "reviews") delete x.hidden; return x; });
+  const [a, b] = [content, base].map((c) => { const x = clone(c[k]); if (k === "site") delete x.formEndpoint; return x; });
   return !same(a, b);
 }) || (p.id === "contact" && content.site.formEndpoint !== base.site.formEndpoint);
 
 /* Plain list of what changed, for the publish box and the commit message. */
 const changes = () => {
-  const out = PANELS.filter(panelDirty).map((p) => p.label);
-  if (!same(content.reviews.hidden, base.reviews.hidden)) out.push("Hidden reviews");
-  return out;
+  return PANELS.filter(panelDirty).map((p) => p.label);
 };
 const problems = () => {
   const out = [];
@@ -387,6 +388,7 @@ function field(f, path) {
   if (f.type === "list") return listField(f, path);
   if (f.type === "cards") return cardsField(f, path);
   if (f.type === "photo") return photoField(f, path);
+  if (f.type === "reviews") return reviewsField();
   const id = `f${++ids}`;
   const hint = h("p", { class: "hint" });
   const refreshHint = () => {
@@ -488,6 +490,63 @@ function cardsField(f, path) {
   return h("div", { class: "f" }, h("div", { class: "items" }, at(path).map((item, i) => h("div", { class: "card" },
     h("div", { class: "card-head" }, h("b", {}, f.name(item)), itemTools(path, i, f)),
     f.fields.map((x) => field(x, `${path}.${i}.${x.path}`))))), addBtn(f, path));
+}
+
+/* Reviews themselves live in Firebase. Their dates, and which ones are off the site, are kept with the rest of the wording. */
+let reviewList = null; // kept, so the form can redraw without jumping
+const setReviewDate = (r, day) => {
+  const dates = { ...content.reviews.dates };
+  if (day === Reviews.sentOn(r)) delete dates[r.id]; else dates[r.id] = day;
+  content.reviews.dates = Object.fromEntries(Object.entries(dates).sort(([a], [b]) => (a < b ? -1 : 1)));
+};
+function reviewCard(r) {
+  const path = `reviews.dates.${r.id}`, id = `f${++ids}`, sent = Reviews.sentOn(r);
+  const act = (fn, msg) => () => { remember(); fn(); changed(true); if (msg) toast(msg); else ui.form.querySelector(`[data-path="${path}"]`)?.focus(); };
+  const hint = h("p", { class: "hint" }), drop = h("button", { type: "button", class: "btn btn-line", onclick: act(() => setReviewDate(r, "")) }, "Delete date");
+  const refresh = () => {
+    const now = Reviews.day(r, content.reviews.dates);
+    drop.hidden = !now;
+    hint.replaceChildren(...(now === sent ? [sent ? "The day it was sent." : "No date shows on this review. Pick a day to add one."]
+      : [now ? "" : "No date shows on this review. ", sent && h("button", { type: "button", class: "as-link", onclick: act(() => setReviewDate(r, sent)) }, `Use the day it was sent, ${Reviews.nice(sent)}`)].filter(Boolean)));
+    hint.hidden = !hint.childNodes.length;
+  };
+  const input = h("input", {
+    type: "date", id, "data-path": path, value: Reviews.day(r, content.reviews.dates), min: "2000-01-01", max: new Date().toLocaleDateString("sv-SE"),
+    onfocus: () => showInPreview(path),
+    oninput: (e) => { // a half-typed or impossible day doesn't count
+      if (!e.target.validity.valid || e.target.value === Reviews.day(r, content.reviews.dates)) return;
+      remember(true);
+      setReviewDate(r, e.target.value);
+      refresh();
+      changed();
+    },
+    onblur: (e) => { if (!e.target.validity.valid) { e.target.value = ""; e.target.value = Reviews.day(r, content.reviews.dates); } },
+  });
+  refresh();
+  return h("article", { class: "card" }, h("div", { class: "card-head" }, h("b", {}, r.author || "No name"),
+    h("button", { type: "button", class: "btn btn-line", onclick: act(() => { content.reviews.hidden = [...content.reviews.hidden, r.id]; }, "Removed. It leaves the site when you publish.") }, "Remove")),
+    h("div", { class: "stars", role: "img", "aria-label": `${r.rating} out of 5 stars` }, "★".repeat(r.rating) + "☆".repeat(5 - r.rating)), h("p", { class: "quote" }, r.text),
+    h("div", { class: "f" }, h("label", { for: id }, "Date"), h("div", { class: "date" }, input, drop), hint));
+}
+function reviewsField() {
+  const box = h("div", { class: "f" });
+  const fill = () => {
+    const all = [...reviewList].sort((a, b) => Reviews.when(b, content.reviews.dates) - Reviews.when(a, content.reviews.dates));
+    const off = all.filter((r) => content.reviews.hidden.includes(r.id)), on = all.filter((r) => !off.includes(r));
+    box.replaceChildren(h("div", { class: "items" }, on.length ? on.map(reviewCard) : h("p", { class: "hint" }, "No reviews on the site right now.")),
+      ...(off.length ? [h("p", { class: "f-label removed" }, "Removed"), h("p", { class: "hint" }, "These aren't on the site."), h("div", { class: "items" }, off.map((r) => h("article", { class: "card is-off" },
+        h("div", { class: "card-head" }, h("b", {}, r.author || "No name"), h("button", { type: "button", class: "btn btn-line", onclick: () => {
+          remember();
+          content.reviews.hidden = content.reviews.hidden.filter((x) => x !== r.id);
+          changed(true);
+        } }, "Put back")), h("p", { class: "quote" }, r.text))))] : []));
+  };
+  const load = () => {
+    box.replaceChildren(h("p", { class: "hint" }, "Loading reviews"));
+    Reviews.load().then((all) => { reviewList = all; fill(); }, () => box.replaceChildren(h("p", { class: "hint" }, "The reviews couldn't load."), h("button", { type: "button", class: "btn btn-line add", onclick: load }, "Try again")));
+  };
+  if (reviewList) fill(); else load();
+  return box;
 }
 function photoField(f, path) {
   const pick = h("input", { type: "file", accept: "image/*", hidden: true, onchange: async (e) => {
@@ -650,7 +709,7 @@ const waitForLive = async (version) => {
 addEventListener("beforeunload", (e) => { if (content && Object.keys(photos).includes(content.about.photo) && dirty()) e.preventDefault(); });
 
 /* ==================== Admin ==================== */
-const SECTIONS = [["analytics", "Analytics"], ["reviews", "Reviews"], ["history", "History"], ["key", "Key and setup"]];
+const SECTIONS = [["analytics", "Analytics"], ["history", "History"], ["key", "Key and setup"]];
 const buildAdmin = () => {
   ui.nav = h("nav", { class: "side", "aria-label": "Admin" }, SECTIONS.map(([id, label]) => h("button", { type: "button", "data-section": id, onclick: () => { section = id; drawAdmin(); } }, label)));
   ui.main = h("div", { class: "admin-in" });
@@ -659,7 +718,7 @@ const buildAdmin = () => {
 };
 const drawAdmin = () => {
   ui.nav.querySelectorAll("button").forEach((b) => b.setAttribute("aria-current", String(b.dataset.section === section)));
-  ({ analytics: drawAnalytics, reviews: drawReviews, history: drawHistory, key: drawKey })[section]();
+  ({ analytics: drawAnalytics, history: drawHistory, key: drawKey })[section]();
 };
 const adminHead = (title, ...right) => h("div", { class: "admin-head" }, h("h1", {}, title), ...right);
 const empty = (title, body, ...more) => h("div", { class: "empty" }, h("h2", {}, title), h("p", {}, body), ...more);
@@ -760,28 +819,6 @@ const lineChart = (list, id) => {
   };
   new ResizeObserver(draw).observe(box);
   return box;
-};
-
-/* ---------- Reviews ---------- */
-const drawReviews = async () => {
-  const list = h("div", { class: "rows" }, h("p", { class: "lead", style: "margin:0" }, "Loading reviews"));
-  ui.main.replaceChildren(adminHead("Reviews"), h("p", { class: "lead" }, "Hide a review to take it off the site. It changes when you press Publish, and you can show it again any time."), list);
-  try {
-    const all = [...(await Reviews.load())].sort((a, b) => b.at - a.at);
-    if (section !== "reviews" || view !== "admin") return;
-    const hidden = new Set(content.reviews.hidden);
-    list.replaceChildren(...(all.length ? all.map((r) => {
-      const off = hidden.has(r.id);
-      return h("article", { class: `row${off ? " is-off" : ""}` }, h("div", {}, h("div", { class: "stars", role: "img", "aria-label": `${r.rating} out of 5 stars` }, "★".repeat(r.rating) + "☆".repeat(5 - r.rating)), h("p", {}, r.text),
-        h("small", {}, [r.author, r.at ? pretty(new Date(r.at).toLocaleDateString("en-CA")) : "", off ? "Hidden" : ""].filter(Boolean).join(", "))),
-        h("button", { type: "button", class: "btn btn-line", onclick: () => {
-          remember();
-          content.reviews.hidden = off ? content.reviews.hidden.filter((x) => x !== r.id) : [...content.reviews.hidden, r.id];
-          changed();
-          drawReviews();
-        } }, off ? "Show" : "Hide"));
-    }) : [empty("No reviews yet", "New reviews from the site show up here.")]));
-  } catch { list.replaceChildren(empty("The reviews couldn't load", "Firebase didn't answer.", h("button", { type: "button", class: "btn btn-line", onclick: drawReviews }, "Try again"))); }
 };
 
 /* ---------- History ---------- */

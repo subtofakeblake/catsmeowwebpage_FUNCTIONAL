@@ -114,7 +114,8 @@
     "tab": "Leave a Review!",
     "heading": "What Our Clients Say",
     "intro": "Real notes from neighbors who've trusted us with their cats.",
-    "hidden": []
+    "hidden": [],
+    "dates": {}
   },
   "contact": {
     "tab": "Contact Us",

@@ -105,6 +105,13 @@ a { color: inherit; }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -4px -6px 8px 0; }
 .card-head b { font: 700 1.06rem/1.2 var(--display); }
 .add { justify-self: start; margin-top: 10px; }
+.quote { display: -webkit-box; margin: 6px 0 14px; overflow: hidden; color: var(--ink-2); overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
+.date { display: flex; flex-wrap: wrap; gap: 8px; }
+.date input { flex: 1 1 160px; min-height: 46px; }
+.as-link { padding: 0; border: 0; background: none; color: var(--ink); font-weight: 600; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.removed { margin-top: 18px; }
+.card.is-off { background: none; }
+.card.is-off .quote { -webkit-line-clamp: 2; margin-bottom: 0; }
 .photo { display: flex; align-items: center; gap: 16px; }
 .photo img { width: 92px; height: 112px; object-fit: cover; border-radius: 18px; background: var(--line); }
 
@@ -156,7 +163,6 @@ th:first-child, td:first-child { text-align: left; }
 .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 20px; padding: 18px 20px; border-radius: 22px; background: #fff; }
 .row p { overflow-wrap: anywhere; }
 .row small { color: var(--ink-3); font-size: .9rem; }
-.row.is-off p, .row.is-off .stars { opacity: .45; }
 .stars { letter-spacing: 2px; }
 .empty { padding: 34px 26px; border-radius: 26px; background: #fff; }
 .empty h2 { margin-bottom: 6px; font-size: 1.3rem; }

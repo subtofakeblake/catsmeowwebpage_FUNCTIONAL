@@ -219,7 +219,7 @@
   };
 
   /* ---------- Reviews ---------- */
-  const { config: FIREBASE, load: loadReviews, forget: forgetReviews } = globalThis.CMReviews;
+  const { config: FIREBASE, load: loadReviews, forget: forgetReviews, day, nice, when } = globalThis.CMReviews;
 
   const stars = (n) => {
     const wrap = make("div", "stars");
@@ -249,13 +249,18 @@
     const avg = $("[data-average]");
     try {
       const hidden = new Set(list.dataset.hidden.split(",").filter(Boolean));
-      const all = (await loadReviews()).filter((r) => !hidden.has(r.id));
+      const dates = JSON.parse(list.dataset.dates || "{}");
+      const all = (await loadReviews()).filter((r) => !hidden.has(r.id)).map((r) => ({ ...r, at: when(r, dates), day: day(r, dates) }));
       const shown = [...all].sort(SORTS[$("[data-sort]")?.value || "latest"]).slice(0, Number(list.dataset.limit) || undefined);
       // Reviews are typed by visitors, so they only ever go in as text, never as HTML.
       list.replaceChildren(...shown.map((r, i) => {
         const card = make("article", "review");
         card.style.setProperty("--d", i);
-        card.append(stars(r.rating), make("p", "", `“${r.text}”`), make("footer", "", r.author));
+        const from = make("footer");
+        from.append(make("span", "", r.author));
+        if (r.day) { const t = make("time", "", nice(r.day)); t.dateTime = r.day; from.append(t); }
+        card.append(stars(r.rating), make("p", "", `“${r.text}”`), from);
+        if (isPreview) card.dataset.c = `reviews.dates.${r.id}`; // clicking it in the editor opens its date
         return card;
       }));
       if (!shown.length) list.append(make("p", "reviews-note", "No reviews yet."));
@@ -413,13 +418,13 @@
   };
 
   /* ---------- Everything inside the page. The editor's preview calls this again after each change. ---------- */
-  let revealer;
+  let revealer, reviewsUp;
   const mount = () => {
     updateNumbers();
     Play.mount();
     setupBubble();
     setupTabs();
-    showReviews();
+    reviewsUp = showReviews();
     setupReviewForm();
     setupContact();
     if (isPreview || still.matches || !("IntersectionObserver" in window)) return;
@@ -453,8 +458,9 @@
     const keyOf = (path) => path.replace(/(index)?(\.html)?\/?$/, "") || "/";
     const known = new Set($$(".site-header a").map((a) => keyOf(a.pathname)));
     const pages = new Map(), kept = [];
-    let now = keyOf(location.pathname), turn = 0, entry = 0, entries = 0;
+    let now = keyOf(location.pathname), turn = 0, entry = 0, entries = 0, shown = 0;
     const spots = new Map(); // how far down each step of the history was
+    const keepSpot = () => { if (shown === entry) spots.set(entry, scrollY); };
     if (!known.has(now)) return;
 
     const fetchPage = async (key) => {
@@ -490,8 +496,18 @@
       if (spot) spot.scrollIntoView({ block: "start", behavior: "instant" });
       else scrollTo({ top: y, behavior: "instant" });
     };
-    const show = (doc, key, hash, y) => {
-      now = key;
+    const settle = (hash, y) => {
+      goTo(hash, y);
+      // What you can already see is part of the page's own animation, so it doesn't fade in a second time.
+      $$("[data-reveal]:not(.is-in)").forEach((el) => {
+        if (el.getBoundingClientRect().top > innerHeight) return;
+        revealer?.unobserve(el);
+        el.classList.add("is-in", "is-now");
+        Play.swingIn(el);
+      });
+    };
+    const swap = async (doc, key, hash, y, step) => {
+      shown = step;
       root.classList.add("is-quick");
       $("#main").replaceWith(document.importNode($("#main", doc), true));
       $(".site-footer").replaceWith(document.importNode($(".site-footer", doc), true));
@@ -503,27 +519,51 @@
         if (keyOf(a.pathname) === key) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
       });
       $("[data-header]").classList.remove("is-away");
-      goTo(hash, y);
       mount();
+      settle(hash, y);
       document.dispatchEvent(new CustomEvent("cm:page"));
       const title = $("#main h1");
       title.tabIndex = -1;
       title.focus({ preventScroll: true }); // so screen readers and the Tab key carry on from the new page
       count("view");
-      // Runs just before the new page is first drawn: what you can already see doesn't fade in.
-      requestAnimationFrame(() => {
-        goTo(hash, y);
-        $$("[data-reveal]:not(.is-in)").forEach((el) => {
-          if (el.getBoundingClientRect().top > innerHeight) return;
-          revealer?.unobserve(el);
-          el.classList.add("is-in", "is-now");
-          Play.swingIn(el);
-        });
+      // Reviews are usually here already. Once they are in, the page has its full height.
+      await Promise.race([reviewsUp, new Promise((r) => setTimeout(r, 60))]);
+      settle(hash, y);
+    };
+    // The yellow stretches, the cat glides and the words fade (see "Moving between pages" in site.css).
+    let moving = null;
+    const within = (r, x, y) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    // Anything scrolled out of view comes and goes with the rest of the page instead of flying across it.
+    const onlyVisible = () => $$("#main :is(.hero, .band, .hero-copy, .band-copy, .cat, .bubble, .yarn)").forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.bottom <= 0 || r.top >= innerHeight) el.style.viewTransitionName = "none";
+    });
+    const show = (doc, key, hash, y, plain) => {
+      now = key;
+      const step = entry;
+      if (plain || still.matches || !document.startViewTransition) return swap(doc, key, hash, y, step);
+      root.classList.remove("is-arriving");
+      root.classList.add("is-moving");
+      onlyVisible();
+      const move = moving = document.startViewTransition(async () => {
+        root.classList.add("is-arriving");
+        await swap(doc, key, hash, y, step);
+        onlyVisible();
+      });
+      move.ready.catch(() => {}); // a faster click simply takes over
+      move.finished.finally(() => {
+        if (moving !== move) return;
+        moving = null;
+        root.classList.remove("is-moving", "is-arriving");
+        $$("#main [style*=view-transition-name]").forEach((el) => { el.style.viewTransitionName = ""; });
       });
     };
+    // Safari doesn't pass clicks through to the page while it animates, so find the tab that was clicked.
+    const linkAt = (e) => e.target.closest?.("a[href]")
+      ?? (moving && e.target === root ? $$(".site-header a, .dock a").find((a) => a.checkVisibility() && within(a.getBoundingClientRect(), e.clientX, e.clientY)) : null);
 
     addEventListener("click", async (e) => {
-      const a = e.target.closest?.("a[href]");
+      const a = linkAt(e);
       if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       if (a.target || a.origin !== location.origin || a.getAttribute("href").startsWith("#")) return;
       const url = new URL(a.href), key = keyOf(url.pathname);
@@ -536,7 +576,7 @@
       try { doc = await get(key); } catch { if (mine === turn) location.href = url; return; }
       if (mine !== turn) return;
       history.scrollRestoration = "manual";
-      spots.set(entry, scrollY);
+      keepSpot();
       entry = ++entries;
       history.pushState({ entry }, "", url);
       show(doc, key, url.hash, 0);
@@ -544,15 +584,17 @@
     addEventListener("popstate", async (e) => {
       const key = keyOf(location.pathname), mine = ++turn;
       if (e.state?.entry == null) { if (key !== now) location.reload(); return; } // a link to a spot on this same page
-      spots.set(entry, scrollY);
+      keepSpot();
       entry = e.state.entry;
       const y = spots.get(entry) ?? 0;
       let doc;
       try { doc = await get(key); } catch { if (mine === turn) location.reload(); return; }
-      if (mine === turn) show(doc, key, spots.has(entry) ? "" : location.hash, y);
+      if (mine !== turn) return;
+      // Swiping back on a phone already comes with its own animation.
+      show(doc, key, spots.has(entry) ? "" : location.hash, y, e.hasUAVisualTransition);
     });
     // Reloading, or coming back from another site, keeps your place the way the browser normally does.
-    entries = entry = history.state?.entry ?? 0;
+    entries = entry = shown = history.state?.entry ?? 0;
     history.replaceState({ entry }, "");
     addEventListener("pagehide", () => { history.scrollRestoration = "auto"; });
     addEventListener("pageshow", (e) => { if (e.persisted && turn) history.scrollRestoration = "manual"; });

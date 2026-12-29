@@ -162,7 +162,7 @@
         }).join("\n        ")}
       </div>`;
 
-    const reviewList = (limit) => `<div class="reviews" data-reviews${limit ? ` data-limit="${limit}"` : ""} data-hidden="${esc((c.reviews.hidden || []).join(","))}" aria-live="polite" aria-busy="true"><p class="reviews-note">Loading reviews...</p></div>`;
+    const reviewList = (limit) => `<div class="reviews" data-reviews${limit ? ` data-limit="${limit}"` : ""} data-hidden="${esc((c.reviews.hidden || []).join(","))}" data-dates="${esc(JSON.stringify(c.reviews.dates || {}))}" aria-live="polite" aria-busy="true"><p class="reviews-note">Loading reviews...</p></div>`;
 
     const main = {
       home: () => `<section class="hero">

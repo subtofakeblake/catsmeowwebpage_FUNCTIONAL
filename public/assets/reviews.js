@@ -32,9 +32,16 @@
     } while (page);
     return out;
   };
+  /* The day a review shows. One set in the editor wins ("" means show none), or else it's the day it was sent. */
+  const DAY = /^\d{4}-\d\d-\d\d$/;
+  const sentOn = (r) => (r.at ? new Date(r.at).toLocaleDateString("sv-SE", { timeZone: "America/Los_Angeles" }) : "");
+  const day = (r, dates) => { const d = dates?.[r.id] ?? sentOn(r); return DAY.test(d) ? d : ""; };
+  const nice = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
+  // For sorting. A review without a date keeps its place from when it was sent, or counts as the oldest.
+  const when = (r, dates) => (DAY.test(dates?.[r.id]) ? Date.parse(`${dates[r.id]}T19:00:00Z`) : r.at);
   let pending = null;
   globalThis.CMReviews = {
-    config,
+    config, sentOn, day, nice, when,
     load: () => (pending ||= read().catch((e) => { pending = null; throw e; })),
     forget: () => { pending = null; },
   };

@@ -296,9 +296,9 @@
   <meta property="og:description" content="${description}">
   <meta property="og:url" content="${url}">
   <meta property="og:image" content="${SITE_URL}/${esc(c.about.photo)}">
-  <link rel="icon" href="favicon.ico" sizes="any">
-  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
-  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="icon" href="cat-icon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="cat-icon-32.png">
+  <link rel="apple-touch-icon" href="cat-icon-180.png">
   <link rel="manifest" href="site.webmanifest">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

@@ -244,7 +244,7 @@ const PANELS = [
   ] },
   { id: "pricing", label: "Pricing", groups: [
     { title: "Top of the page", fields: [text("pricing.heading", "Headline"), area("pricing.intro", "Intro")] },
-    { title: "Prices", fields: [{ type: "cards", path: "pricing.plans", min: 1, name: (p) => p.title || "New price", add: "Add a price", blank: { price: "", title: "", text: "" }, fields: [text("price", "Price", "The part from “per” on goes on its own line, like $15 per visit. A * points to the note below."), text("title", "Title"), rich("text", "Details")] }] },
+    { title: "Prices", fields: [{ type: "cards", path: "pricing.plans", min: 1, name: (p) => p.title || "New price", add: "Add a price", blank: { price: "", title: "", text: "" }, fields: [text("price", "Price", "What comes after “Free”, or from “per” on, goes on a small line below, like $15 per visit. A * points to the note below."), text("title", "Title"), rich("text", "Details")] }] },
     { title: "The * note", fields: [text("pricing.note.title", "Title"), rich("pricing.note.text", "Details"), rich("pricing.note.home", "Line under the prices on Home")] },
     TAB("pricing"),
   ] },

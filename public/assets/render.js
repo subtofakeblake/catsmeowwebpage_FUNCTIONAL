@@ -154,10 +154,10 @@
     const plans = (full) => `<div class="collar${full ? " is-full" : ""}" style="--n:${c.pricing.plans.length}">
         <span class="strap" aria-hidden="true"></span>
         ${c.pricing.plans.map((p, i) => {
-          const [amount, per = ""] = String(p.price).split(/(?=\/)|\s+(?=per\b)/i);
+          const [amount, per = ""] = String(p.price).split(/(?=\/)|\s+(?=per\b)|(?<=^free)\s+/i);
           return `<article class="plan" style="--d:${i}">
           <div class="tag-hold" data-reveal><div class="tag" data-tag><span class="tag-ring" aria-hidden="true"></span><p class="tag-disc"${mark(`pricing.plans.${i}.price`)}><b>${esc(amount)}</b>${per ? `<span>${esc(per)}</span>` : ""}</p></div></div>
-          <div class="plan-copy" data-reveal>${el(full ? "h2" : "h3", `pricing.plans.${i}.title`)}${full ? `<span class="plan-price" aria-hidden="true">${esc(amount)}${per ? `<small>${per[0] === "/" ? "" : " "}${esc(per)}</small>` : ""}</span>${el("p", `pricing.plans.${i}.text`)}` : ""}</div>
+          <div class="plan-copy" data-reveal>${el(full ? "h2" : "h3", `pricing.plans.${i}.title`)}${full ? `<span class="plan-price" aria-hidden="true">${esc(amount)}${per && !/^free$/i.test(amount) ? `<small>${per[0] === "/" ? "" : " "}${esc(per)}</small>` : ""}</span>${el("p", `pricing.plans.${i}.text`)}` : ""}</div>
         </article>`;
         }).join("\n        ")}
       </div>`;

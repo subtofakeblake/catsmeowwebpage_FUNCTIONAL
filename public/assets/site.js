@@ -17,14 +17,15 @@
   };
 
   /* ---------- Ages, years and the © year ---------- */
+  let ages = {};
+  const showAges = () => $$("[data-age]").forEach((n) => { n.textContent = ages[n.dataset.age] ?? n.textContent; });
   const updateNumbers = () => {
     const N = globalThis.CMNumbers;
     $$("[data-years]").forEach((n) => { n.textContent = N.years(n.dataset.years); });
     $$("[data-year]").forEach((n) => { n.textContent = N.year(); });
+    showAges();
     // The page already carries the ages from the last publish, so if this fails nothing looks broken.
-    if ($("[data-age]")) fetch("/api/ages").then((r) => r.json()).then((ages) => {
-      $$("[data-age]").forEach((n) => { n.textContent = ages[n.dataset.age] ?? n.textContent; });
-    }).catch(() => {});
+    if ($("[data-age]")) fetch("/api/ages").then((r) => r.json()).then((now) => { ages = now; showAges(); }).catch(() => {});
   };
 
   let toastTimer;
@@ -38,11 +39,13 @@
   };
 
   /* ---------- Visit counter (no cookies, nothing personal) ---------- */
+  let arrived = true; // only the first page of a visit says which site the visitor came from
   const count = (type) => {
     try {
       if (isPreview || !/(^|\.)catsmeowhighlands\.com$/.test(location.hostname) || localStorage.getItem("cm-owner") === "1") return;
       let from = "";
-      try { const r = new URL(document.referrer); if (r.hostname !== location.hostname) from = r.hostname; } catch {}
+      try { const r = new URL(document.referrer); if (arrived && r.hostname !== location.hostname) from = r.hostname; } catch {}
+      arrived = false;
       navigator.sendBeacon("/api/hit", JSON.stringify({ type, page: document.body.dataset.page, from, small: innerWidth < 760 }));
     } catch {}
   };
@@ -91,7 +94,8 @@
   /* ---------- Navigation: a pill that flows between the links ---------- */
   const setupNav = (nav) => {
     const pill = $(".nav-pill", nav), links = $$("a", nav);
-    const active = links.find((a) => a.getAttribute("aria-current"));
+    const current = () => links.find((a) => a.getAttribute("aria-current"));
+    let active = current();
     let L = 0, R = 0, vL = 0, vR = 0, tL = 0, tR = 0, lead = 0, raf = 0, last = 0;
     const paint = () => {
       const squash = Math.min(0.1, Math.abs(vL + vR) / 24000);
@@ -136,6 +140,7 @@
     });
     nav.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") move(active); });
     nav.addEventListener("focusout", () => move(active));
+    document.addEventListener("cm:page", () => { active = current(); move(active); });
     addEventListener("pageshow", (e) => { if (e.persisted) move(active, false); });
     addEventListener("resize", () => move(active, false));
     document.fonts?.ready.then(() => move(active, false));
@@ -439,6 +444,132 @@
     });
   }
 
+  /* ---------- Tabs switch right away ----------
+     Every page has its own address and file. Once the first one is up, the others are fetched quietly,
+     and clicking a link swaps the middle of the page instead of loading everything again. */
+  const setupPages = () => {
+    if (isPreview || location.protocol === "file:") return;
+    const HOUR = 36e5, FRESH = 6e4;
+    const keyOf = (path) => path.replace(/(index)?(\.html)?\/?$/, "") || "/";
+    const known = new Set($$(".site-header a").map((a) => keyOf(a.pathname)));
+    const pages = new Map(), kept = [];
+    let now = keyOf(location.pathname), turn = 0, entry = 0, entries = 0;
+    const spots = new Map(); // how far down each step of the history was
+    if (!known.has(now)) return;
+
+    const fetchPage = async (key) => {
+      const res = await fetch(key);
+      if (!res.ok) throw new Error(`${key} ${res.status}`);
+      const doc = new DOMParser().parseFromString(await res.text(), "text/html");
+      if (!$("#main", doc) || !$(".site-footer", doc)) throw new Error(`${key} is not a page`);
+      $$("#main img", doc).forEach((img) => {
+        const ahead = new Image();
+        ahead.sizes = img.sizes; ahead.srcset = img.srcset; ahead.src = img.getAttribute("src");
+        kept.push(ahead);
+      });
+      return doc;
+    };
+    const get = (key) => {
+      let p = pages.get(key);
+      if (!p) {
+        p = { at: performance.now(), doc: fetchPage(key) };
+        pages.set(key, p);
+        p.doc.catch(() => pages.delete(key));
+      }
+      return p.doc;
+    };
+    // After a while, or when someone comes back to this tab, pick up anything newly published.
+    const refresh = () => known.forEach((key) => {
+      const p = pages.get(key);
+      if (p && performance.now() - p.at < FRESH) return;
+      fetchPage(key).then((doc) => pages.set(key, { at: performance.now(), doc: Promise.resolve(doc) })).catch(() => {});
+    });
+
+    const goTo = (hash, y) => {
+      const spot = hash && document.getElementById(decodeURIComponent(hash.slice(1)));
+      if (spot) spot.scrollIntoView({ block: "start", behavior: "instant" });
+      else scrollTo({ top: y, behavior: "instant" });
+    };
+    const show = (doc, key, hash, y) => {
+      now = key;
+      root.classList.add("is-quick");
+      $("#main").replaceWith(document.importNode($("#main", doc), true));
+      $(".site-footer").replaceWith(document.importNode($(".site-footer", doc), true));
+      document.title = doc.title;
+      document.body.dataset.page = doc.body.dataset.page;
+      for (const [sel, attr] of [["meta[name=description]", "content"], ["link[rel=canonical]", "href"]]) $(sel).setAttribute(attr, $(sel, doc).getAttribute(attr));
+      $$(".site-header a, .dock a").forEach((a) => {
+        if (a.matches(".brand")) return;
+        if (keyOf(a.pathname) === key) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+      });
+      $("[data-header]").classList.remove("is-away");
+      goTo(hash, y);
+      mount();
+      document.dispatchEvent(new CustomEvent("cm:page"));
+      const title = $("#main h1");
+      title.tabIndex = -1;
+      title.focus({ preventScroll: true }); // so screen readers and the Tab key carry on from the new page
+      count("view");
+      // Runs just before the new page is first drawn: what you can already see doesn't fade in.
+      requestAnimationFrame(() => {
+        goTo(hash, y);
+        $$("[data-reveal]:not(.is-in)").forEach((el) => {
+          if (el.getBoundingClientRect().top > innerHeight) return;
+          revealer?.unobserve(el);
+          el.classList.add("is-in", "is-now");
+          Play.swingIn(el);
+        });
+      });
+    };
+
+    addEventListener("click", async (e) => {
+      const a = e.target.closest?.("a[href]");
+      if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      if (a.target || a.origin !== location.origin || a.getAttribute("href").startsWith("#")) return;
+      const url = new URL(a.href), key = keyOf(url.pathname);
+      // A tab left open for an hour loads the normal way once, so it also gets any new design.
+      if (!known.has(key) || performance.now() > HOUR) return;
+      e.preventDefault();
+      if (key === now && !url.hash) { turn++; return scrollTo({ top: 0, behavior: still.matches ? "instant" : "smooth" }); }
+      const mine = ++turn;
+      let doc;
+      try { doc = await get(key); } catch { if (mine === turn) location.href = url; return; }
+      if (mine !== turn) return;
+      history.scrollRestoration = "manual";
+      spots.set(entry, scrollY);
+      entry = ++entries;
+      history.pushState({ entry }, "", url);
+      show(doc, key, url.hash, 0);
+    });
+    addEventListener("popstate", async (e) => {
+      const key = keyOf(location.pathname), mine = ++turn;
+      if (e.state?.entry == null) { if (key !== now) location.reload(); return; } // a link to a spot on this same page
+      spots.set(entry, scrollY);
+      entry = e.state.entry;
+      const y = spots.get(entry) ?? 0;
+      let doc;
+      try { doc = await get(key); } catch { if (mine === turn) location.reload(); return; }
+      if (mine === turn) show(doc, key, spots.has(entry) ? "" : location.hash, y);
+    });
+    // Reloading, or coming back from another site, keeps your place the way the browser normally does.
+    entries = entry = history.state?.entry ?? 0;
+    history.replaceState({ entry }, "");
+    addEventListener("pagehide", () => { history.scrollRestoration = "auto"; });
+    addEventListener("pageshow", (e) => { if (e.persisted && turn) history.scrollRestoration = "manual"; });
+
+    const ready = (e) => {
+      const a = e.target.closest?.("a[href]");
+      if (!a || a.origin !== location.origin) return;
+      const key = keyOf(a.pathname);
+      if (known.has(key)) get(key).catch(() => {});
+      if (key === "/" || key === "/reviews") loadReviews().catch(() => {});
+    };
+    for (const type of ["pointerover", "pointerdown", "focusin"]) addEventListener(type, ready, { passive: true });
+    const all = () => { if (!navigator.connection?.saveData) known.forEach((key) => get(key).catch(() => {})); };
+    if (document.readyState === "complete") all(); else addEventListener("load", all);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && pages.size) refresh(); });
+  };
+
   $$("[data-nav]").forEach(setupNav);
   setupHeader();
   setupGlass();
@@ -446,6 +577,7 @@
   mount();
   document.addEventListener("visibilitychange", () => { if (!document.hidden) updateNumbers(); });
   count("view");
+  setupPages();
 
   globalThis.CM = { mount };
 })();

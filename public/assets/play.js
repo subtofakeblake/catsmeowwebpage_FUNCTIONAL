@@ -119,6 +119,7 @@
       setTimeout(() => cat.el.classList.remove("is-batting", "is-right"), 460);
     };
     const roll = loop((dt) => {
+      if (!el.isConnected) return (ballMoving = false); // the page was switched
       if (!held) {
         ball.vy -= 2600 * dt;
         ball.x += ball.vx * dt; ball.y += ball.vy * dt; ball.turn += ball.spin * dt;
@@ -242,6 +243,7 @@
 
   /* ---------- Start ---------- */
   const mount = () => {
+    ballMoving = false;
     cats = $$("[data-cat]").map((el) => ({ el, x: 0, y: 0, tx: 0, ty: 0 }));
     tags = $$("[data-tag]").map((el) => ({ el, a: 0, v: 0, held: null }));
     cats.forEach(setupPetting);

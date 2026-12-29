@@ -7,7 +7,7 @@
   const PAGES = [
     { id: "home", file: "index.html", href: "/", nav: "Home", icon: "house" },
     { id: "about", file: "about.html", href: "/about", nav: "About", icon: "cat" },
-    { id: "services", file: "services.html", href: "/services", nav: "Services", icon: "bowl" },
+    { id: "services", file: "services.html", href: "/services", nav: "Services", icon: "clipboard" },
     { id: "pricing", file: "pricing.html", href: "/pricing", nav: "Pricing", icon: "dollar" },
     { id: "reviews", file: "reviews.html", href: "/reviews", nav: "Reviews", icon: "star" },
     { id: "contact", file: "contact.html", href: "/contact", nav: null },
@@ -24,7 +24,7 @@
     pin: svg('<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>'),
     cat: svg('<path d="M4.5 12V4.2l4.3 2.9a10.6 10.6 0 0 1 6.4 0l4.3-2.9V12a7.5 7.5 0 0 1-15 0z"/><path d="M9.2 11.6v.6M14.8 11.6v.6M10.6 15.4c.6.7 1.4.4 1.4-.4 0 .8.8 1.1 1.4.4"/>'),
     house: svg('<path d="M4 11l8-7 8 7v8a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19z"/><path d="M9.5 20.5V14h5v6.5"/>'),
-    bowl: svg('<path d="M3.500 12.500h17l-1.500 5.400a2 2 0 0 1-1.900 1.400H6.900A2 2 0 0 1 5 17.900z"/><path d="M6.500 12.300a5.600 5.600 0 0 1 11 0"/>'),
+    clipboard: svg('<path d="M8.500 4.500H7a2 2 0 0 0-2 2V19a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6.500a2 2 0 0 0-2-2h-1.500"/><rect x="8.500" y="2.800" width="7" height="3.600" rx="1.200"/><path fill="none" d="M8.800 13.700l2.300 2.300 4.200-4.700"/>'),
     dollar: svg('<circle cx="12" cy="12" r="10.5" stroke="none"/><path fill="none" d="M12 2.800v18.400M16.600 7.600C16 6 14.300 5.200 12 5.200c-2.700 0-4.600 1.200-4.600 3.300 0 4.700 9.500 2.300 9.500 7 0 2.200-2 3.500-4.900 3.500-2.600 0-4.400-1-5-2.700"/>'),
     star: svg('<path d="M12 3.800l2.500 5.100 5.700.800-4.100 4 1 5.600-5.100-2.700-5.100 2.700 1-5.600-4.100-4 5.700-.800z"/>'),
     close: svg('<path d="M6 6l12 12M18 6L6 18"/>'),

@@ -1,0 +1,125 @@
+{
+  "updated": "2026-12-28T00:00:00.000Z",
+  "site": {
+    "name": "The Cat's Meow",
+    "footer": "The Cat's Meow Highlands. All rights reserved.",
+    "formEndpoint": "https://formspree.io/f/mgvadjyl",
+    "bookLabel": "Book a Visit"
+  },
+  "numbers": {
+    "people": [
+      {
+        "name": "Blake",
+        "age": 14
+      },
+      {
+        "name": "Marlowe",
+        "age": 11
+      }
+    ],
+    "since": 2019
+  },
+  "home": {
+    "tab": "The Cat's Meow",
+    "badge": "Serving the Issaquah Highlands",
+    "heading": "Whisker-close care, right in the neighborhood.",
+    "intro": "A family cat-sitting business — two kids and one very good rescue cat — looking after yours very thoughtfully and lovingly.",
+    "bubbles": [
+      "We offer free consultations!",
+      "Reliable, reasonably priced, and excellent care!",
+      "Serving West Highlands Park, Westridge, and other areas (case-by-case basis)!"
+    ],
+    "button": "Book a Free Consultation"
+  },
+  "about": {
+    "tab": "About Us",
+    "heading": "About The Cat's Meow",
+    "intro": "A little family, a lot of love for cats.",
+    "lead": "We are a family-owned cat sitting business with a passion for providing the best care to your furry friends. Here's a little information about us:",
+    "facts": [
+      "**Caring owners of Minnie** (rescued from the Seattle Humane Society)",
+      "**Our names are Blake and Marlowe;** we are {age:Blake} (Blake) and {age:Marlowe} (Marlowe) years old.",
+      "**We have been cat sitting for {years} years.** We live in the **Issaquah Highlands.**",
+      "**Our parents accompany us on each visit.**",
+      "**We LOVE cats!** We will take care of your cat as if it is our own!"
+    ],
+    "photo": "assets/minnie.jpg",
+    "photoAlt": "Minnie the cat"
+  },
+  "services": {
+    "tab": "Services",
+    "heading": "Our Services",
+    "intro": "Everything your cat (and your house) needs while you're away.",
+    "groups": [
+      {
+        "icon": "pin",
+        "title": "Areas We Serve",
+        "note": "",
+        "items": [
+          "West Highlands Park",
+          "Westridge Townhomes & Neighborhoods",
+          "Greater Highlands (case-by-case basis)"
+        ]
+      },
+      {
+        "icon": "cat",
+        "title": "Cat Care",
+        "note": "",
+        "items": [
+          "Love & play",
+          "Feed & change water",
+          "Treats & catnip (if requested) and brushing if desired",
+          "Litterbox scooping",
+          "We will bring your cat to your preferred vet in case of emergency",
+          "We will administer medication if requested (with parental guidance)"
+        ]
+      },
+      {
+        "icon": "house",
+        "title": "Home Care",
+        "note": "(included with cat care)",
+        "items": [
+          "Collect mail and packages",
+          "Bring recycling and garbage cans out/in",
+          "Alternate lights (if requested)",
+          "Water plants",
+          "Clean and tidy pet areas"
+        ]
+      }
+    ]
+  },
+  "pricing": {
+    "tab": "Pricing",
+    "heading": "Pricing",
+    "intro": "Simple, fair rates for attentive, in-person care.",
+    "plans": [
+      {
+        "price": "Free",
+        "title": "Initial Consultation",
+        "text": "We're happy to meet with you and your cat(s) before you book! Our initial consultation is completely free and gives us a chance to plan care tailored to your cat's needs."
+      },
+      {
+        "price": "$15 per visit*",
+        "title": "Cat Sitting Visit",
+        "text": "During each visit, we provide attentive care, feeding, litter scooping, and lots of love and playtime — and more! [See our Services page](/services) for a full list of what we offer."
+      }
+    ],
+    "note": {
+      "title": "Twice Per Day Visit",
+      "text": "We are generally unable to accommodate two visits per day due to work and school schedules. However, if your cat needs a bit more attention, we're happy to discuss two visits per day on a case-by-case basis to best meet your needs.",
+      "home": "[See our Pricing page](/pricing#two-visits) for more about two visits per day."
+    }
+  },
+  "reviews": {
+    "tab": "Leave a Review!",
+    "heading": "What Our Clients Say",
+    "intro": "Real notes from neighbors who've trusted us with their cats.",
+    "hidden": []
+  },
+  "contact": {
+    "tab": "Contact Us",
+    "heading": "Contact Us",
+    "intro": "Reach out for a consultation, a question, or to book your cat sitting service.",
+    "button": "Send Message"
+  }
+}

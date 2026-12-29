@@ -1,0 +1,828 @@
+import repo from "./repo.mjs";
+
+const API = "https://api.github.com";
+const REPO = `/repos/${repo.owner}/${repo.name}`;
+const N = globalThis.CMNumbers, R = globalThis.CMRender, Reviews = globalThis.CMReviews;
+const $ = (id) => document.getElementById(id);
+const clone = (x) => JSON.parse(JSON.stringify(x));
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/* Everything on screen is built with this, so text is always text and never HTML. */
+const h = (tag, props = {}, ...kids) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (k === "class") n.className = v;
+    else if (k === "style") n.style.cssText = v;
+    else if (k in n && k !== "list" && typeof v !== "string") n[k] = v;
+    else n.setAttribute(k, v === true ? "" : v);
+  }
+  n.append(...kids.flat().filter((x) => x != null && x !== false));
+  return n;
+};
+const ICON = {
+  up: "M12 19V5M6 11l6-6 6 6", down: "M12 5v14M6 13l6 6 6-6", trash: "M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13",
+  undo: "M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3", redo: "M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3",
+  desktop: "M3 5h18v11H3zM9 20h6M12 16v4", phone: "M7 3h10v18H7zM11 18h2", open: "M14 5h5v5M19 5l-8 8M17 14v5H5V7h5", lock: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
+};
+const icon = (name) => {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("class", "i"); s.setAttribute("aria-hidden", "true");
+  const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  p.setAttribute("d", ICON[name]); s.append(p);
+  return s;
+};
+const iconBtn = (name, label, onclick, more = {}) => h("button", { type: "button", class: "icon", title: label, "aria-label": label, onclick, ...more }, icon(name));
+
+let toastTimer;
+const toast = (msg) => {
+  $("toast").textContent = msg;
+  $("toast").classList.add("is-on");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $("toast").classList.remove("is-on"), 3600);
+};
+
+/* ==================== GitHub ==================== */
+let key = "";
+class ApiError extends Error { constructor(status, message) { super(message); this.status = status; } }
+const gh = async (path, { method = "GET", body, raw } = {}) => {
+  let res;
+  try {
+    res = await fetch(API + path, {
+      method, cache: "no-store",
+      headers: { Authorization: `Bearer ${key}`, Accept: raw ? "application/vnd.github.raw+json" : "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
+      body: body && JSON.stringify(body),
+    });
+  } catch { throw new ApiError(0, "GitHub couldn't be reached. Check your internet and try again."); }
+  if (!res.ok) throw new ApiError(res.status, (await res.json().catch(() => ({}))).message || `GitHub error ${res.status}`);
+  return raw ? res.text() : res.json();
+};
+
+/* Says why a key doesn't work, or returns nothing when it does. */
+const checkKey = async (deep) => {
+  try {
+    const info = await gh(REPO);
+    if (!info.permissions?.push) return "That key can't change the Cat's Meow repo, so it can't open the editor.";
+    // Saving a loose scrap of text proves the key can really write. It isn't attached to anything, so the site doesn't change.
+    if (deep) await gh(`${REPO}/git/blobs`, { method: "POST", body: { content: "key check", encoding: "utf-8" } });
+  } catch (e) {
+    if (e.status === 0) return e.message;
+    if (e.status === 401) return "That key isn't right. Check that you copied all of it.";
+    if (e.status === 403 && /rate limit/i.test(e.message)) return "GitHub is asking for a short break. Try again in a few minutes.";
+    if (e.status === 403) return "That key can only look at the repo. Give it Contents: Read and write.";
+    if (e.status === 404) return "That key doesn't have access to the Cat's Meow repo.";
+    return `GitHub answered with an error (${e.status}). Try again in a minute.`;
+  }
+};
+
+/* ==================== Lock screen ==================== */
+const KEY = "cm-key";
+const savedKey = () => sessionStorage.getItem(KEY) || localStorage.getItem(KEY) || "";
+const lockError = (msg) => { $("lock-error").textContent = msg || ""; $("lock-error").hidden = !msg; };
+
+const lock = (msg) => {
+  key = "";
+  sessionStorage.removeItem(KEY);
+  localStorage.removeItem(KEY);
+  clearTimeout(idleTimer);
+  $("app").hidden = true;
+  $("app").replaceChildren();
+  $("lock").hidden = false;
+  document.title = "Site editor";
+  lockError(msg);
+  $("lock-key").value = "";
+  $("lock-key").focus();
+};
+
+const unlock = async (candidate, { typed }) => {
+  key = candidate;
+  $("lock-go").disabled = true;
+  $("lock-go").textContent = "Checking key";
+  lockError("");
+  let problem = await checkKey(typed);
+  if (!problem) {
+    try { await loadSite(); } catch (e) {
+      problem = e.status === 404
+        ? "The key works, but the new site isn't in the repo yet. Add the v2.0 files to GitHub first."
+        : e.status === 0 ? e.message : "The key works, but the site's content couldn't be read. Try again in a minute.";
+    }
+  }
+  $("lock-go").disabled = false;
+  $("lock-go").textContent = "Unlock";
+  if (problem) {
+    key = "";
+    // A saved key that stopped working is forgotten. A lost connection is not the key's fault, so keep it then.
+    if (!/internet|short break|in a minute/.test(problem)) { sessionStorage.removeItem(KEY); localStorage.removeItem(KEY); }
+    lockError(problem);
+    $("lock").classList.remove("is-wrong"); $("lock").offsetWidth; $("lock").classList.add("is-wrong");
+    $("lock-key").focus();
+    return;
+  }
+  if (typed) ($("lock-keep").checked ? localStorage : sessionStorage).setItem(KEY, candidate);
+  if (localStorage.getItem("cm-owner") === null) localStorage.setItem("cm-owner", "1");
+  $("lock-key").value = "";
+  $("lock").hidden = true;
+  $("app").hidden = false;
+  buildApp();
+  wake();
+};
+
+$("lock-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const v = $("lock-key").value.trim();
+  if (v) unlock(v, { typed: true }); else lockError("Paste your GitHub key first.");
+});
+$("lock-key").addEventListener("focus", () => $("lock-cat").classList.add("is-shy"));
+$("lock-key").addEventListener("blur", () => $("lock-cat").classList.remove("is-shy"));
+addEventListener("pointermove", (e) => {
+  if ($("lock").hidden) return;
+  const r = $("lock-cat").getBoundingClientRect(), dx = e.clientX - r.left - r.width / 2, dy = e.clientY - r.top - r.height / 2, d = Math.hypot(dx, dy) || 1;
+  $("lock-cat").style.setProperty("--lx", `${(dx / d) * 9}px`);
+  $("lock-cat").style.setProperty("--ly", `${(dy / d) * 8}px`);
+}, { passive: true });
+
+/* Locks itself after 30 quiet minutes, unless this device was told to stay signed in. */
+let idleTimer;
+const wake = () => {
+  clearTimeout(idleTimer);
+  if (key && !localStorage.getItem(KEY)) idleTimer = setTimeout(() => lock("Locked after 30 minutes. Your unpublished changes are saved on this device."), 30 * 60e3);
+};
+["pointerdown", "keydown"].forEach((t) => addEventListener(t, wake, { passive: true }));
+
+/* ==================== Content, drafts, undo ==================== */
+const DRAFT = "cm-draft";
+let base = null, content = null, headSha = "", undo = [], redo = [], lastEdit = 0;
+let photos = {}; // path -> { url, data } for photos that aren't published yet
+
+const at = (path, from = content) => path.split(".").reduce((o, k) => o?.[k], from);
+const put = (path, value) => {
+  const keys = path.split("."), last = keys.pop();
+  keys.reduce((o, k) => o[k], content)[last] = value;
+};
+const dirty = () => !same({ ...content, updated: 0 }, { ...base, updated: 0 });
+
+const head = async () => (await gh(`${REPO}/git/ref/heads/${repo.branch}`)).object.sha;
+const contentAt = async (ref) => withAges(JSON.parse(await gh(`${REPO}/contents/content.json?ref=${encodeURIComponent(ref)}`, { raw: true })));
+
+/* Today's ages, worked out by Netlify from its private BIRTHDAYS setting. */
+let ages = {};
+const liveAge = (name) => ages[name.trim().toLowerCase()];
+const withAges = (c) => { for (const p of c.numbers.people) p.age = liveAge(p.name) ?? p.age; return c; };
+
+const loadSite = async () => {
+  ages = await fetch("/api/ages", { cache: "no-store" }).then((r) => r.json()).catch(() => ({}));
+  headSha = await head();
+  base = await contentAt(headSha);
+  content = clone(base);
+  undo = []; redo = []; photos = {};
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT));
+    if (d?.updated === base.updated && d.content) { content = withAges(d.content); if (dirty()) setTimeout(() => toast("Your unpublished changes are still here"), 400); }
+    else if (d) localStorage.removeItem(DRAFT);
+  } catch {}
+};
+
+const saveDraft = () => {
+  if (!dirty()) return localStorage.removeItem(DRAFT);
+  const keep = clone(content);
+  if (photos[keep.about.photo]) keep.about.photo = base.about.photo; // new photos only live in this tab until they're published
+  localStorage.setItem(DRAFT, JSON.stringify({ updated: base.updated, content: keep }));
+};
+
+/* Call before changing anything. Quick typing counts as one step. */
+const remember = (typing) => {
+  if (!typing || Date.now() - lastEdit > 900) { undo.push(JSON.stringify(content)); if (undo.length > 100) undo.shift(); }
+  redo = [];
+  lastEdit = typing ? Date.now() : 0;
+};
+const changed = (rebuild) => {
+  saveDraft();
+  refreshBar();
+  if (rebuild) drawForm(true);
+  queuePreview();
+};
+const step = (from, to) => {
+  if (!from.length) return;
+  to.push(JSON.stringify(content));
+  content = JSON.parse(from.pop());
+  lastEdit = 0;
+  changed(true);
+  if (view === "admin") drawAdmin();
+};
+
+/* ==================== What can be edited ==================== */
+const text = (path, label, hint) => ({ type: "text", path, label, hint });
+const area = (path, label, hint) => ({ type: "area", path, label, hint });
+const rich = (path, label, hint) => ({ type: "rich", path, label, hint });
+const TAB = (id) => ({ title: "Browser tab", fields: [text(`${id}.tab`, "Tab title", "Also the title people see on Google.")] });
+
+const PANELS = [
+  { id: "home", label: "Home", note: "The sections lower down on Home come from the other pages, so edit them there.", groups: [
+    { title: "Top of the page", fields: [text("home.badge", "Small line"), area("home.heading", "Headline"), area("home.intro", "Intro"), text("home.button", "Button")] },
+    { title: "What the cat says", fields: [{ type: "list", path: "home.bubbles", item: area("", "Line"), blank: "", add: "Add a line", min: 1 }] },
+    TAB("home"),
+  ] },
+  { id: "about", label: "About", groups: [
+    { title: "Top of the page", fields: [text("about.heading", "Headline"), area("about.intro", "Intro")] },
+    { title: "Photo", fields: [{ type: "photo", path: "about.photo", label: "Photo" }, text("about.photoAlt", "Description", "Read aloud to people who can't see the photo.")] },
+    { title: "About you", fields: [rich("about.lead", "First paragraph"), { type: "list", path: "about.facts", item: rich("", "Fact"), blank: "", add: "Add a fact", min: 1 }] },
+    { title: "Numbers that update themselves", fields: [
+      { type: "cards", path: "numbers.people", name: (p) => p.name || "New person", fields: [{ type: "person", path: "name", label: "Name" }], blank: { name: "" }, add: "Add a person" },
+      { type: "since", path: "numbers.since", label: "Started cat sitting in" },
+    ] },
+    TAB("about"),
+  ] },
+  { id: "services", label: "Services", groups: [
+    { title: "Top of the page", fields: [text("services.heading", "Headline"), area("services.intro", "Intro")] },
+    { title: "Services", fields: [{ type: "cards", path: "services.groups", min: 1, name: (g) => g.title || "New group", add: "Add a group", blank: { icon: "cat", title: "", note: "", items: [""] }, fields: [
+      text("title", "Title"), text("note", "Small note"),
+      { type: "select", path: "icon", label: "Picture", options: [["pin", "Map pin"], ["cat", "Cat"], ["house", "House"]] },
+      { type: "list", path: "items", label: "List", item: area("", "Line"), blank: "", add: "Add a line", min: 1 },
+    ] }] },
+    TAB("services"),
+  ] },
+  { id: "pricing", label: "Pricing", groups: [
+    { title: "Top of the page", fields: [text("pricing.heading", "Headline"), area("pricing.intro", "Intro")] },
+    { title: "Prices", fields: [{ type: "cards", path: "pricing.plans", min: 1, name: (p) => p.title || "New price", add: "Add a price", blank: { price: "", title: "", text: "" }, fields: [text("price", "Price", "The part from “per” on goes on its own line, like $15 per visit. A * points to the note below."), text("title", "Title"), rich("text", "Details")] }] },
+    { title: "The * note", fields: [text("pricing.note.title", "Title"), rich("pricing.note.text", "Details"), rich("pricing.note.home", "Line under the prices on Home")] },
+    TAB("pricing"),
+  ] },
+  { id: "reviews", label: "Reviews", note: "To hide a review, go to Admin and open Reviews.", groups: [
+    { title: "Top of the page", fields: [text("reviews.heading", "Headline"), area("reviews.intro", "Intro")] }, TAB("reviews"),
+  ] },
+  { id: "contact", label: "Contact", groups: [
+    { title: "Top of the page", fields: [text("contact.heading", "Headline"), area("contact.intro", "Intro", "Also shown at the bottom of every other page.")] },
+    { title: "Form", fields: [text("contact.button", "Button"), text("site.formEndpoint", "Formspree address", "Where messages are sent. Leave it alone unless you make a new Formspree form.")] },
+    TAB("contact"),
+  ] },
+  { id: "every", label: "Every page", groups: [
+    { title: "Every page", fields: [text("site.name", "Name at the top"), text("site.bookLabel", "Button at the top"), text("site.footer", "Line at the bottom", "The © and the year are added for you.")] },
+  ] },
+];
+const prefixes = { every: ["site"], about: ["about", "numbers"] };
+const panelOf = (path) => {
+  if (path === "site.formEndpoint") return "contact";
+  const top = path.split(".")[0];
+  return PANELS.find((p) => (prefixes[p.id] || [p.id]).includes(top))?.id;
+};
+const panelDirty = (p) => (prefixes[p.id] || [p.id]).some((k) => {
+  const [a, b] = [content, base].map((c) => { const x = clone(c[k]); if (k === "site") delete x.formEndpoint; if (k === "reviews") delete x.hidden; return x; });
+  return !same(a, b);
+}) || (p.id === "contact" && content.site.formEndpoint !== base.site.formEndpoint);
+
+/* Plain list of what changed, for the publish box and the commit message. */
+const changes = () => {
+  const out = PANELS.filter(panelDirty).map((p) => p.label);
+  if (!same(content.reviews.hidden, base.reviews.hidden)) out.push("Hidden reviews");
+  return out;
+};
+const problems = () => {
+  const out = [];
+  const names = new Set(content.numbers.people.map((p) => p.name.trim().toLowerCase()));
+  for (const p of content.numbers.people) {
+    if (!p.name.trim()) out.push("About: every person needs a name.");
+    else if (p.age == null) out.push(`About: ${p.name.trim()} has no birthday in Netlify yet, so there's no age to show.`);
+  }
+  if (!/^\d{4}$/.test(String(content.numbers.since)) || N.years(content.numbers.since) < 0) out.push("About: check the year you started cat sitting.");
+  for (const [, name] of JSON.stringify(content).matchAll(/\{age:([^}"]*)\}/g)) if (!names.has(name.trim().toLowerCase())) out.push(`About: {age:${name}} doesn't match anyone's name.`);
+  if (!/^https:\/\//.test(content.site.formEndpoint)) out.push("Contact: the Formspree address has to start with https://");
+  for (const p of PANELS) if (content[p.id] && (!content[p.id].heading?.trim() || !content[p.id].tab?.trim())) out.push(`${p.label}: the headline and tab title can't be empty.`);
+  return [...new Set(out)];
+};
+
+/* ==================== Frame ==================== */
+let view = "edit", panel = "home", page = "home", device = "desktop", section = "analytics", peeking = false;
+let ui = {};
+
+const watched = new ResizeObserver((all) => all.forEach((e) => slide(e.target)));
+const slide = (box) => {
+  watched.observe(box);
+  const on = box.querySelector('[aria-selected="true"]');
+  if (on) { box.style.setProperty("--tx", `${on.offsetLeft}px`); box.style.setProperty("--tw", `${on.offsetWidth}px`); }
+};
+const buildApp = () => {
+  document.title = "Site editor: The Cat's Meow";
+  ui = {};
+  ui.tabs = h("div", { class: "tabs", role: "tablist", "aria-label": "Editor sections" }, h("i"),
+    ...[["edit", "Site editor"], ["admin", "Admin"]].map(([id, label]) => h("button", { type: "button", role: "tab", "data-view": id, onclick: () => { view = id; drawView(); } }, label)));
+  ui.state = h("span", { class: "state", role: "status" });
+  ui.undo = iconBtn("undo", "Undo", () => step(undo, redo));
+  ui.redo = iconBtn("redo", "Redo", () => step(redo, undo));
+  ui.publish = h("button", { type: "button", class: "btn btn-main", onclick: askPublish }, "Publish");
+  ui.body = h("div", { class: "view" });
+  $("app").replaceChildren(
+    h("header", { class: "bar" },
+      h("a", { class: "bar-brand", href: "/", target: "_blank", title: "Open the live site" }, h("img", { src: "/assets/logo.png", alt: "" }), h("span", {}, "The Cat's Meow")),
+      ui.tabs, h("span", { class: "bar-space" }), ui.state, ui.undo, ui.redo, ui.publish,
+      iconBtn("lock", "Lock the editor", () => lock())),
+    ui.body);
+  drawView();
+};
+const drawView = () => {
+  ui.tabs.querySelectorAll("button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.view === view)));
+  slide(ui.tabs);
+  ui.body.className = `view ${view}`;
+  if (view === "edit") buildEdit(); else buildAdmin();
+  refreshBar();
+};
+const refreshBar = () => {
+  if (!ui.state) return;
+  const d = dirty();
+  ui.state.className = `state${d ? " is-dirty" : ui.live ? " is-live" : ""}`;
+  ui.state.textContent = d ? "Unpublished changes" : ui.live || "Everything is published";
+  if (d) ui.live = "";
+  ui.publish.disabled = !d;
+  ui.undo.disabled = !undo.length;
+  ui.redo.disabled = !redo.length;
+  ui.nav?.querySelectorAll("[data-panel]").forEach((b) => {
+    b.setAttribute("aria-current", String(b.dataset.panel === panel));
+    const dot = b.querySelector(".dot"), on = panelDirty(PANELS.find((p) => p.id === b.dataset.panel));
+    if (on && !dot) b.append(h("span", { class: "dot", title: "Unpublished changes" })); else if (!on) dot?.remove();
+  });
+};
+
+/* ==================== Site editor ==================== */
+const buildEdit = () => {
+  ui.nav = h("nav", { class: "side", "aria-label": "Pages" }, PANELS.map((p) => h("button", { type: "button", "data-panel": p.id, onclick: () => openPanel(p.id) }, p.label)));
+  ui.form = h("div", { class: "form" });
+  ui.frame = h("iframe", { title: "Preview of the site" });
+  ui.screen = h("div", { class: "screen" }, ui.frame);
+  const deviceBtn = (id, label) => iconBtn(id, label, () => { device = id; deviceButtons(); fitPreview(); });
+  ui.devices = { desktop: deviceBtn("desktop", "Computer size"), phone: deviceBtn("phone", "Phone size") };
+  const deviceButtons = () => Object.entries(ui.devices).forEach(([k, b]) => b.setAttribute("aria-pressed", String(k === device)));
+  deviceButtons();
+  const stage = h("div", { class: "stage" }, h("div", { class: "stage-bar" }, h("p", {}, "Click any words in the preview to edit them."), ui.devices.desktop, ui.devices.phone), ui.screen);
+  ui.peek = h("button", { type: "button", class: "btn btn-dark peek", onclick: () => setPeek(!peeking) }, "Preview");
+  ui.body.replaceChildren(ui.nav, ui.form, stage, ui.peek);
+  setPeek(false);
+  new ResizeObserver(fitPreview).observe(ui.screen);
+  drawForm();
+  loadPreview();
+};
+const setPeek = (on) => { peeking = on; ui.body.classList.toggle("is-peeking", on); ui.peek.textContent = on ? "Back to editing" : "Preview"; fitPreview(); };
+
+const openPanel = (id) => {
+  panel = id;
+  drawForm();
+  refreshBar();
+  if (content[id]?.tab && page !== id) { page = id; loadPreview(); }
+};
+
+const drawForm = (keepScroll) => {
+  if (view !== "edit") return;
+  const p = PANELS.find((x) => x.id === panel), top = ui.form.scrollTop;
+  ui.form.replaceChildren(h("h1", {}, p.label), ...(p.note ? [h("p", { class: "form-note" }, p.note)] : []),
+    ...p.groups.map((g) => h("section", { class: "group" }, h("h2", {}, g.title), g.fields.map((f) => field(f, f.path)))));
+  ui.form.querySelectorAll("textarea").forEach(grow);
+  ui.form.style.scrollBehavior = "auto";
+  ui.form.scrollTop = keepScroll ? top : 0;
+  ui.form.style.scrollBehavior = "";
+};
+const grow = (t) => { t.style.height = "auto"; t.style.height = `${t.scrollHeight + 4}px`; };
+
+let ids = 0;
+
+function field(f, path) {
+  if (f.type === "list") return listField(f, path);
+  if (f.type === "cards") return cardsField(f, path);
+  if (f.type === "photo") return photoField(f, path);
+  const id = `f${++ids}`;
+  const hint = h("p", { class: "hint" });
+  const refreshHint = () => {
+    const v = at(path);
+    hint.replaceChildren();
+    if (f.type === "person") {
+      const { age } = at(path.replace(/\.name$/, ""));
+      if (liveAge(v) != null) hint.append(h("b", {}, `${age} now`), ". Goes up by itself. The birthday is kept private in Netlify.");
+      else if (v.trim()) hint.append(`Netlify's BIRTHDAYS setting has no birthday for ${v.trim()}, so ${age == null ? "there's no age to show yet" : `the age stays at ${age}`}.`);
+    } else if (f.type === "since") {
+      if (/^\d{4}$/.test(String(v))) hint.append(h("b", {}, `${N.years(v)} years now`), `, ${N.years(v) + 1} on January 1, ${N.year() + 1}.`);
+    } else if (f.type === "rich" && /\{(age:|years|year)/.test(v)) {
+      const shown = new DOMParser().parseFromString(R.create(content).text(path), "text/html").body.textContent;
+      hint.append("The parts in { } fill themselves in. Shows as: ", h("b", {}, shown));
+    } else if (f.hint) hint.append(f.hint);
+    hint.hidden = !hint.childNodes.length;
+  };
+  const oninput = (e) => {
+    remember(true);
+    let v = e.target.value;
+    if (f.type === "since") v = Number(v) || v;
+    if (f.type === "person") { renamePerson(path, v); withAges(content); } else put(path, v);
+    if (e.target.tagName === "TEXTAREA") grow(e.target);
+    if (/^numbers\./.test(path)) { const t = e.target.closest(".card")?.querySelector(".card-head b"); if (t) t.textContent = v || "New person"; syncText(e.target); }
+    refreshHint();
+    changed();
+  };
+  const common = { id, "data-path": path, oninput, onfocus: () => showInPreview(path) };
+  let input;
+  if (f.type === "select") input = h("select", common, f.options.map(([v, l]) => h("option", { value: v, selected: at(path) === v }, l)));
+  else if (f.type === "area" || f.type === "rich") { input = h("textarea", { ...common, rows: "1" }); input.value = at(path) ?? ""; }
+  else { input = h("input", { ...common, type: "text", inputmode: f.type === "since" ? "numeric" : null }); input.value = at(path) ?? ""; }
+  refreshHint();
+  input.refreshHint = refreshHint;
+  return h("div", { class: "f" }, h("label", { for: id }, f.label), input, f.type === "rich" && richTools(input), hint);
+}
+
+/* A new name or start year changes sentences elsewhere on the form, so bring those boxes up to date. */
+const syncText = (except) => ui.form.querySelectorAll("textarea[data-path]").forEach((t) => {
+  if (t === except) return;
+  t.value = at(t.dataset.path) ?? "";
+  grow(t);
+  t.refreshHint?.();
+});
+
+/* If someone's name changes, sentences that use their age follow along. */
+const renamePerson = (path, name) => {
+  const old = at(path);
+  put(path, name);
+  if (!name.trim()) return renames.set(path, renames.get(path) || old);
+  const from = (renames.get(path) || old).trim();
+  renames.delete(path);
+  if (!from || from === name.trim()) return;
+  const swap = (o) => { for (const k in o) if (typeof o[k] === "string") o[k] = o[k].split(`{age:${from}}`).join(`{age:${name.trim()}}`); else if (o[k] && typeof o[k] === "object") swap(o[k]); };
+  swap(content);
+};
+const renames = new Map();
+
+const richTools = (input) => {
+  const insert = (before, after = "", fallback = "") => {
+    const { selectionStart: a, selectionEnd: b, value } = input, mid = value.slice(a, b) || fallback;
+    input.value = value.slice(0, a) + before + mid + after + value.slice(b);
+    input.focus();
+    input.setSelectionRange(a + before.length, a + before.length + mid.length);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  return h("div", { class: "tools", onmousedown: (e) => e.preventDefault() }, // keeps the cursor in the box
+    h("button", { type: "button", onclick: () => insert("**", "**", "bold words") }, "Bold"),
+    h("button", { type: "button", onclick: () => insert("[", "](/services)", "link words") }, "Link"),
+    content.numbers.people.filter((p) => p.name).map((p) => h("button", { type: "button", onclick: () => insert(`{age:${p.name}}`) }, `${p.name}'s age`)),
+    h("button", { type: "button", onclick: () => insert("{years}") }, "Years cat sitting"));
+};
+
+const itemTools = (path, i, f) => {
+  const list = at(path);
+  const act = (fn) => () => { remember(); fn(); changed(true); };
+  return h("div", { class: "item-tools" },
+    iconBtn("up", "Move up", act(() => { [list[i - 1], list[i]] = [list[i], list[i - 1]]; }), { disabled: i === 0 }),
+    iconBtn("down", "Move down", act(() => { [list[i + 1], list[i]] = [list[i], list[i + 1]]; }), { disabled: i === list.length - 1 }),
+    iconBtn("trash", "Delete", act(() => list.splice(i, 1)), { disabled: list.length <= (f.min || 0) }));
+};
+const addBtn = (f, path) => h("button", { type: "button", class: "btn btn-line add", onclick: () => {
+  remember();
+  at(path).push(clone(f.blank));
+  changed(true);
+  ui.form.querySelector(`[data-path^="${path}.${at(path).length - 1}"]`)?.focus();
+} }, f.add);
+
+function listField(f, path) {
+  return h("div", { class: "f" }, f.label && h("p", { class: "f-label" }, f.label),
+    h("div", { class: "items" }, at(path).map((_, i) => {
+      const inner = field({ ...f.item, label: "" }, `${path}.${i}`), label = inner.querySelector("label");
+      inner.querySelector("input, textarea").setAttribute("aria-label", `${f.item.label} ${i + 1}`);
+      label.remove();
+      return h("div", { class: "item" }, inner, itemTools(path, i, f));
+    })), addBtn(f, path));
+}
+function cardsField(f, path) {
+  return h("div", { class: "f" }, h("div", { class: "items" }, at(path).map((item, i) => h("div", { class: "card" },
+    h("div", { class: "card-head" }, h("b", {}, f.name(item)), itemTools(path, i, f)),
+    f.fields.map((x) => field(x, `${path}.${i}.${x.path}`))))), addBtn(f, path));
+}
+function photoField(f, path) {
+  const pick = h("input", { type: "file", accept: "image/*", hidden: true, onchange: async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      const img = await createImageBitmap(file, { imageOrientation: "from-image" });
+      const s = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const c = h("canvas", { width: Math.round(img.width * s), height: Math.round(img.height * s) });
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); // redrawing also drops the photo's hidden location data
+      const data = c.toDataURL("image/jpeg", 0.86);
+      const name = `assets/uploads/${file.name.replace(/\.[^.]*$/, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "photo"}-${Date.now().toString(36)}.jpg`;
+      remember();
+      photos[name] = { url: data, data: data.split(",")[1] };
+      put(path, name);
+      changed(true);
+    } catch { toast("That photo couldn't be opened. Try a JPG or PNG."); }
+  } });
+  return h("div", { class: "f" }, h("p", { class: "f-label" }, f.label), h("div", { class: "photo" },
+    h("img", { src: photos[at(path)]?.url || `/${at(path)}`, alt: "" }), h("button", { type: "button", class: "btn btn-line", "data-path": path, onclick: () => pick.click() }, "Choose a new photo"), pick));
+}
+
+/* ---------- Preview: the real page, drawn by the same code that publishes it ---------- */
+const PREVIEW_CSS = "[data-c]{cursor:pointer}[data-c]:hover{outline:2px dashed #17151a;outline-offset:4px}.tux [data-c]:hover,.site-footer [data-c]:hover{outline-color:#ffc93c}.cm-flash{outline:3px solid #17151a!important;outline-offset:5px}.tux .cm-flash,.site-footer .cm-flash{outline-color:#ffc93c!important}";
+const renderPreview = () => R.create(content, { preview: true, assets: Object.fromEntries(Object.entries(photos).map(([k, v]) => [k, v.url])) }).page(page);
+let previewTimer;
+const queuePreview = () => { clearTimeout(previewTimer); previewTimer = setTimeout(patchPreview, 110); };
+
+const loadPreview = () => {
+  if (view !== "edit") return;
+  ui.frame.onload = () => {
+    const d = ui.frame.contentDocument;
+    d.head.append(Object.assign(d.createElement("style"), { textContent: PREVIEW_CSS }));
+    d.addEventListener("click", (e) => {
+      const words = e.target.closest("[data-c]"), link = e.target.closest("a");
+      if (link || e.target.closest("form")) e.preventDefault();
+      if (words) return openField(words.dataset.c);
+      const target = link && R.PAGES.find((p) => p.href === link.getAttribute("href"));
+      if (target) openPanel(target.id);
+    }, true);
+    d.addEventListener("submit", (e) => e.preventDefault(), true);
+  };
+  ui.frame.srcdoc = renderPreview();
+  fitPreview();
+};
+const patchPreview = () => {
+  const d = ui.frame?.contentDocument;
+  if (view !== "edit" || !d?.querySelector("main")) return;
+  const next = new DOMParser().parseFromString(renderPreview(), "text/html"), y = d.documentElement.scrollTop;
+  for (const sel of ["main", ".site-footer", ".brand span", ".header-cta span"]) {
+    const a = d.querySelector(sel), b = next.querySelector(sel);
+    if (a && b && a.innerHTML !== b.innerHTML) a.replaceWith(d.importNode(b, true));
+  }
+  ui.frame.contentWindow.CM?.mount();
+  d.documentElement.scrollTop = y;
+};
+const fitPreview = () => {
+  if (!ui.screen?.isConnected) return;
+  const W = ui.screen.clientWidth, H = ui.screen.clientHeight, w = device === "phone" ? 390 : 1280;
+  const s = Math.min(1, W / w);
+  Object.assign(ui.frame.style, { width: `${w}px`, height: `${H / s}px`, transform: `scale(${s}) translateX(-50%)` });
+};
+const showInPreview = (path) => {
+  const d = ui.frame?.contentDocument, el = d?.querySelector(`[data-c="${CSS.escape(path)}"]`);
+  if (!el) return;
+  d.querySelectorAll(".cm-flash").forEach((x) => x.classList.remove("cm-flash"));
+  const r = el.getBoundingClientRect(), H = ui.frame.contentWindow.innerHeight;
+  if (r.top < 100 || r.bottom > H - 40) ui.frame.contentWindow.scrollTo({ top: d.documentElement.scrollTop + r.top - H / 3, behavior: "smooth" });
+  el.classList.add("cm-flash");
+  setTimeout(() => el.classList.remove("cm-flash"), 1200);
+};
+const openField = (path) => {
+  const id = panelOf(path);
+  if (!id) return;
+  if (id !== panel) { panel = id; drawForm(); refreshBar(); } // the preview stays where it is
+  if (peeking) setPeek(false);
+  const input = ui.form.querySelector(`[data-path="${CSS.escape(path)}"]`);
+  if (!input) return;
+  input.scrollIntoView({ block: "center", behavior: "smooth" });
+  input.focus({ preventScroll: true });
+};
+
+/* ==================== Dialogs and publishing ==================== */
+const dialog = (title, body, buttons) => new Promise((resolve) => {
+  const d = h("dialog", { class: "dialog", onclose: () => { d.remove(); resolve(d.returnValue); } },
+    h("h2", {}, title), ...body, h("div", { class: "dialog-go" }, buttons.map(([value, label, cls]) => h("button", { type: "button", class: `btn ${cls}`, onclick: () => d.close(value) }, label))));
+  document.body.append(d);
+  d.showModal();
+});
+
+const askPublish = async () => {
+  const bad = problems();
+  if (bad.length) return void dialog("Fix this before publishing", [h("ul", {}, bad.map((b) => h("li", {}, b)))], [["", "OK", "btn-main"]]);
+  const go = await dialog("Publish to the live site?", [h("p", {}, "Everyone will see the changes on:"), h("ul", {}, changes().map((c) => h("li", {}, c)))], [["", "Not yet", "btn-line"], ["yes", "Publish", "btn-main"]]);
+  if (go === "yes") publish();
+};
+
+async function publish() {
+  ui.publish.disabled = true;
+  ui.publish.textContent = "Publishing";
+  try {
+    const now = await head();
+    if (now !== headSha) {
+      const theirs = await contentAt(now);
+      if (theirs.updated !== base.updated) {
+        const pick = await dialog("The site changed since you opened this", [h("p", {}, "Someone published from another device. You can load their version and lose your changes, or publish yours over it. Their version stays in Admin, under History.")],
+          [["", "Cancel", "btn-line"], ["load", "Load theirs", "btn-line"], ["mine", "Publish mine", "btn-main"]]);
+        if (pick === "load") { localStorage.removeItem(DRAFT); await loadSite(); drawView(); toast("Loaded the newest version"); }
+        if (pick !== "mine") return;
+      }
+    }
+    const next = { ...clone(content), updated: new Date().toISOString() };
+    const files = { "content.json": `${JSON.stringify(next, null, 2)}\n` };
+    for (const [file, html] of Object.entries(R.create(next).all())) files[`public/${file}`] = html;
+    const tree = Object.entries(files).map(([path, text]) => ({ path, mode: "100644", type: "blob", content: text }));
+    if (photos[next.about.photo]) {
+      const blob = await gh(`${REPO}/git/blobs`, { method: "POST", body: { content: photos[next.about.photo].data, encoding: "base64" } });
+      tree.push({ path: `public/${next.about.photo}`, mode: "100644", type: "blob", sha: blob.sha });
+    }
+    const parent = await gh(`${REPO}/git/commits/${now}`);
+    const newTree = await gh(`${REPO}/git/trees`, { method: "POST", body: { base_tree: parent.tree.sha, tree } });
+    const commit = await gh(`${REPO}/git/commits`, { method: "POST", body: { message: `Edit site: ${changes().join(", ")}`, tree: newTree.sha, parents: [now] } });
+    await gh(`${REPO}/git/refs/heads/${repo.branch}`, { method: "PATCH", body: { sha: commit.sha } });
+    headSha = commit.sha;
+    base = next;
+    content = clone(next);
+    undo = []; redo = [];
+    saveDraft();
+    ui.live = "Published, updating the site";
+    waitForLive(next.updated);
+    drawView();
+  } catch (e) {
+    if (e.status === 401) return lock("That key stopped working. Paste a new one. Your changes are saved on this device.");
+    const why = e.status === 0 ? e.message
+      : e.status === 403 || e.status === 404 ? "This key isn't allowed to change the repo. Give it Contents: Read and write."
+      : e.status === 422 || e.status === 409 ? "The site changed while you were publishing. Press Publish again."
+      : `GitHub answered with an error (${e.status || e.message}).`;
+    dialog("That didn't publish", [h("p", {}, why), h("p", {}, "Nothing on the site changed, and your edits are still here.")], [["", "OK", "btn-main"]]);
+  } finally {
+    if (ui.publish) { ui.publish.textContent = "Publish"; refreshBar(); }
+  }
+}
+
+/* Watches the real home page until it carries the version that was just published. */
+const waitForLive = async (version) => {
+  for (let i = 0; i < 40 && base.updated === version; i++) {
+    await new Promise((r) => setTimeout(r, i ? 5000 : 1500));
+    const html = await fetch(`/?v=${Date.now()}`, { cache: "no-store" }).then((r) => r.text()).catch(() => "");
+    if (html.includes(`content="${version}"`)) {
+      ui.live = "Live now";
+      refreshBar();
+      return toast("Your changes are live");
+    }
+  }
+  if (base.updated !== version) return;
+  ui.live = "Published to GitHub";
+  refreshBar();
+  toast("Saved to GitHub, but the site hasn't updated yet. Check Netlify.");
+};
+addEventListener("beforeunload", (e) => { if (content && Object.keys(photos).includes(content.about.photo) && dirty()) e.preventDefault(); });
+
+/* ==================== Admin ==================== */
+const SECTIONS = [["analytics", "Analytics"], ["reviews", "Reviews"], ["history", "History"], ["key", "Key and setup"]];
+const buildAdmin = () => {
+  ui.nav = h("nav", { class: "side", "aria-label": "Admin" }, SECTIONS.map(([id, label]) => h("button", { type: "button", "data-section": id, onclick: () => { section = id; drawAdmin(); } }, label)));
+  ui.main = h("div", { class: "admin-in" });
+  ui.body.replaceChildren(ui.nav, h("div", { class: "admin-main" }, ui.main));
+  drawAdmin();
+};
+const drawAdmin = () => {
+  ui.nav.querySelectorAll("button").forEach((b) => b.setAttribute("aria-current", String(b.dataset.section === section)));
+  ({ analytics: drawAnalytics, reviews: drawReviews, history: drawHistory, key: drawKey })[section]();
+};
+const adminHead = (title, ...right) => h("div", { class: "admin-head" }, h("h1", {}, title), ...right);
+const empty = (title, body, ...more) => h("div", { class: "empty" }, h("h2", {}, title), h("p", {}, body), ...more);
+
+/* ---------- Analytics ---------- */
+let days = 30, metric = "visitors", stats = null;
+const METRICS = { visitors: "Visitors", views: "Page views", messages: "Messages sent", reviews: "New reviews" };
+const num = (n) => n.toLocaleString("en-US");
+const drawAnalytics = async () => {
+  const range = h("div", { class: "tabs", role: "tablist", "aria-label": "Dates" }, h("i"), [7, 30, 90].map((d) => h("button", { type: "button", role: "tab", "aria-selected": String(d === days), onclick: () => { days = d; drawAnalytics(); } }, `${d} days`)));
+  const body = h("div", {});
+  if (stats) { body.append(...analytics(stats)); body.classList.add("is-loading"); } else body.append(h("p", { class: "lead", style: "margin:0" }, "Loading visits"));
+  ui.main.replaceChildren(adminHead("Analytics", range), body);
+  slide(range);
+  const asked = days;
+  try {
+    const res = await fetch(`/api/stats?days=${asked}`, { headers: { Authorization: `Bearer ${key}` }, cache: "no-store" });
+    if (!res.ok || !/json/.test(res.headers.get("content-type"))) throw new Error(String(res.status));
+    const data = await res.json();
+    if (asked !== days || section !== "analytics" || view !== "admin") return;
+    stats = data;
+    body.classList.remove("is-loading");
+    body.replaceChildren(...analytics(stats));
+  } catch (e) {
+    if (section !== "analytics" || view !== "admin" || asked !== days) return;
+    stats = null;
+    body.classList.remove("is-loading");
+    body.replaceChildren(e.message === "404"
+      ? empty("Visit counting isn't running yet", "It starts by itself the first time the new site is deployed on Netlify.")
+      : empty("The visits couldn't load", "The site didn't answer. Your visits are still being counted.", h("button", { type: "button", class: "btn btn-line", onclick: drawAnalytics }, "Try again")));
+  }
+};
+const analytics = (s) => {
+  if (!s.now.views && !s.before.views && !s.now.messages && !s.now.reviews) return [empty("No visits yet", "Visits show up here a few seconds after someone opens the site. Visits from this browser aren't counted.")];
+  const tiles = h("div", { class: "tiles" }, Object.entries(METRICS).map(([id, label]) => {
+    const diff = s.now[id] - s.before[id];
+    return h("button", { type: "button", class: "tile", "aria-pressed": String(metric === id), onclick: () => { metric = id; drawAnalyticsAgain(); } },
+      h("span", {}, label), h("b", {}, num(s.now[id])), h("small", {}, diff ? `${num(Math.abs(diff))} ${diff > 0 ? "more" : "fewer"} than the ${s.span} days before` : `Same as the ${s.span} days before`));
+  }));
+  const pageName = (id) => R.PAGES.find((p) => p.id === id)?.nav || "Contact";
+  const region = new Intl.DisplayNames(["en"], { type: "region" });
+  const country = (c) => { try { return region.of(c); } catch { return c; } };
+  return [tiles,
+    h("section", { class: "panel" }, h("h2", {}, `${METRICS[metric]} per day`), lineChart(s.days, metric), dayTable(s.days)),
+    h("div", { class: "trio" },
+      barList("Pages", s.pages, pageName), barList("Came from", s.sources, (k) => (k === "direct" ? "Typed in or unknown" : k)),
+      barList("Devices", s.devices, (k) => (k === "phone" ? "Phone" : "Computer or tablet")), barList("Countries", s.countries, country))];
+};
+const drawAnalyticsAgain = () => { const b = ui.main.lastElementChild; b.replaceChildren(...analytics(stats)); };
+const barList = (title, data, name) => {
+  const rows = Object.entries(data).sort((a, b) => b[1] - a[1]).slice(0, 8), max = rows[0]?.[1] || 1;
+  return h("section", { class: "panel" }, h("h2", {}, title), rows.length
+    ? h("ul", { class: "bars" }, rows.map(([k, v]) => h("li", {}, h("span", {}, name(k)), h("b", {}, num(v)), h("i", { style: `--v:${(v / max) * 100}%` }))))
+    : h("p", { class: "hint", style: "margin-top:12px" }, "Nothing yet"));
+};
+const dayLabel = (d) => new Date(`${d}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+const dayTable = (list) => h("details", { class: "table" }, h("summary", {}, "Show as a table"), h("div", {}, h("table", {},
+  h("thead", {}, h("tr", {}, h("th", {}, "Day"), Object.values(METRICS).map((m) => h("th", {}, m)))),
+  h("tbody", {}, [...list].reverse().map((d) => h("tr", {}, h("td", {}, dayLabel(d.date)), Object.keys(METRICS).map((m) => h("td", {}, num(d[m])))))))));
+
+const lineChart = (list, id) => {
+  const box = h("div", { class: "chart", tabindex: "0", role: "img", "aria-label": `${METRICS[id]} per day. The same numbers are in the table below.` });
+  const NS = "http://www.w3.org/2000/svg", H = 250, pad = { l: 34, r: 14, t: 14, b: 26 };
+  const el = (tag, attrs, txt) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (txt != null) n.textContent = txt; return n; };
+  const tip = h("div", { class: "tip" });
+  let drawn = 0, cur = -1;
+  const draw = () => {
+    const W = box.clientWidth;
+    if (!W || W === drawn) return;
+    drawn = W;
+    const top = Math.max(...list.map((d) => d[id]), 1);
+    const unit = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000, 10000, 50000].find((u) => top / u <= 4) || top / 4;
+    const max = Math.ceil(top / unit) * unit;
+    const x = (i) => pad.l + (i / Math.max(1, list.length - 1)) * (W - pad.l - pad.r), y = (v) => pad.t + (1 - v / max) * (H - pad.t - pad.b);
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}` });
+    for (let v = 0; v <= max; v += unit) svg.append(el("line", { x1: pad.l, x2: W - pad.r, y1: y(v), y2: y(v), stroke: "#e5e3ea" }), el("text", { x: pad.l - 10, y: y(v) + 4, "text-anchor": "end" }, num(v)));
+    const every = Math.ceil(list.length / Math.max(2, Math.floor(W / 110)));
+    list.forEach((d, i) => { if ((list.length - 1 - i) % every === 0) svg.append(el("text", { x: x(i), y: H - 4, "text-anchor": i === list.length - 1 ? "end" : i ? "middle" : "start" }, dayLabel(d.date))); });
+    const pts = list.map((d, i) => `${x(i).toFixed(1)},${y(d[id]).toFixed(1)}`).join("L");
+    svg.append(el("path", { d: `M${pts}L${x(list.length - 1)},${y(0)}L${x(0)},${y(0)}Z`, fill: "#ffc93c", "fill-opacity": ".22" }), el("path", { d: `M${pts}`, fill: "none", stroke: "#17151a", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+    const rule = el("line", { y1: pad.t, y2: y(0), stroke: "#17151a", "stroke-opacity": ".3", visibility: "hidden" }), dot = el("circle", { r: 5, fill: "#17151a", stroke: "#fff", "stroke-width": 2, cx: x(list.length - 1), cy: y(list.at(-1)[id]) });
+    svg.append(rule, dot);
+    box.replaceChildren(svg, tip);
+    const show = (i) => {
+      cur = Math.max(0, Math.min(list.length - 1, i));
+      const px = x(cur);
+      rule.setAttribute("x1", px); rule.setAttribute("x2", px); rule.setAttribute("visibility", "visible");
+      dot.setAttribute("cx", px); dot.setAttribute("cy", y(list[cur][id]));
+      tip.replaceChildren(h("b", {}, num(list[cur][id])), dayLabel(list[cur].date));
+      tip.style.opacity = 1;
+      tip.style.left = `${Math.max(0, Math.min(W - tip.offsetWidth, px - tip.offsetWidth / 2))}px`;
+    };
+    const hide = () => { cur = -1; tip.style.opacity = 0; rule.setAttribute("visibility", "hidden"); dot.setAttribute("cx", x(list.length - 1)); dot.setAttribute("cy", y(list.at(-1)[id])); };
+    box.onpointermove = (e) => show(Math.round(((e.clientX - box.getBoundingClientRect().left - pad.l) / (W - pad.l - pad.r)) * (list.length - 1)));
+    box.onpointerleave = box.onblur = hide;
+    box.onfocus = () => { if (box.matches(":focus-visible")) show(list.length - 1); };
+    box.onkeydown = (e) => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); show((cur < 0 ? list.length - 1 : cur) + d); } };
+  };
+  new ResizeObserver(draw).observe(box);
+  return box;
+};
+
+/* ---------- Reviews ---------- */
+const drawReviews = async () => {
+  const list = h("div", { class: "rows" }, h("p", { class: "lead", style: "margin:0" }, "Loading reviews"));
+  ui.main.replaceChildren(adminHead("Reviews"), h("p", { class: "lead" }, "Hide a review to take it off the site. It changes when you press Publish, and you can show it again any time."), list);
+  try {
+    const all = [...(await Reviews.load())].sort((a, b) => b.at - a.at);
+    if (section !== "reviews" || view !== "admin") return;
+    const hidden = new Set(content.reviews.hidden);
+    list.replaceChildren(...(all.length ? all.map((r) => {
+      const off = hidden.has(r.id);
+      return h("article", { class: `row${off ? " is-off" : ""}` }, h("div", {}, h("div", { class: "stars", role: "img", "aria-label": `${r.rating} out of 5 stars` }, "★".repeat(r.rating) + "☆".repeat(5 - r.rating)), h("p", {}, r.text),
+        h("small", {}, [r.author, r.at ? pretty(new Date(r.at).toLocaleDateString("en-CA")) : "", off ? "Hidden" : ""].filter(Boolean).join(", "))),
+        h("button", { type: "button", class: "btn btn-line", onclick: () => {
+          remember();
+          content.reviews.hidden = off ? content.reviews.hidden.filter((x) => x !== r.id) : [...content.reviews.hidden, r.id];
+          changed();
+          drawReviews();
+        } }, off ? "Show" : "Hide"));
+    }) : [empty("No reviews yet", "New reviews from the site show up here.")]));
+  } catch { list.replaceChildren(empty("The reviews couldn't load", "Firebase didn't answer.", h("button", { type: "button", class: "btn btn-line", onclick: drawReviews }, "Try again"))); }
+};
+
+/* ---------- History ---------- */
+const drawHistory = async () => {
+  const list = h("div", { class: "rows" }, h("p", { class: "lead", style: "margin:0" }, "Loading history"));
+  ui.main.replaceChildren(adminHead("History"), h("p", { class: "lead" }, "Every version you've published. Opening an old one loads it into the editor, and nothing on the site changes until you publish it."), list);
+  try {
+    const all = await gh(`${REPO}/commits?path=content.json&sha=${encodeURIComponent(repo.branch)}&per_page=30`);
+    if (section !== "history" || view !== "admin") return;
+    list.replaceChildren(...(all.length ? all.map((c, i) => h("article", { class: "row" },
+      h("div", {}, h("p", {}, c.commit.message.split("\n")[0]), h("small", {}, new Date(c.commit.author.date).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" }))),
+      i === 0 ? h("small", {}, "On the site now") : h("button", { type: "button", class: "btn btn-line", onclick: async (e) => {
+        e.target.disabled = true;
+        try {
+          const old = await contentAt(c.sha);
+          remember();
+          content = old;
+          changed();
+          view = "edit";
+          drawView();
+          toast("Old version loaded. Press Publish to put it back.");
+        } catch { e.target.disabled = false; toast("That version couldn't be opened."); }
+      } }, "Open this version"))) : [empty("Nothing published yet", "Your first publish will show up here.")]));
+  } catch { list.replaceChildren(empty("The history couldn't load", "GitHub didn't answer.", h("button", { type: "button", class: "btn btn-line", onclick: drawHistory }, "Try again"))); }
+};
+
+/* ---------- Key and setup ---------- */
+const drawKey = async () => {
+  const who = h("dd", {}, "Checking");
+  const kept = !!localStorage.getItem(KEY);
+  const mine = h("input", { type: "checkbox", checked: localStorage.getItem("cm-owner") !== "1", onchange: (e) => localStorage.setItem("cm-owner", e.target.checked ? "0" : "1") });
+  ui.main.replaceChildren(adminHead("Key and setup"),
+    h("section", { class: "panel" }, h("dl", { class: "set", style: "margin:0" },
+      h("dt", {}, "Signed in as"), who,
+      h("dt", {}, "Repo"), h("dd", {}, h("a", { href: `https://github.com/${repo.owner}/${repo.name}`, target: "_blank", rel: "noopener" }, `${repo.owner}/${repo.name}`)),
+      h("dt", {}, "Key"), h("dd", {}, kept ? "Kept on this device until you lock the editor." : "Forgotten when you close this tab, or after 30 quiet minutes."),
+      h("dt", {}, "Analytics"), h("dd", {}, h("label", { class: "check" }, mine, h("span", {}, "Count visits from this browser"))))),
+    h("section", { class: "panel" }, h("h2", {}, "Lock the editor"), h("p", { class: "hint", style: "margin:6px 0 16px" }, "Forgets the key on this device. Unpublished changes stay saved here."),
+      h("button", { type: "button", class: "btn btn-dark", onclick: () => lock() }, "Lock and forget key")));
+  try { who.textContent = (await gh("/user")).login; } catch { who.textContent = "GitHub didn't say"; }
+};
+
+/* ==================== Start ==================== */
+if (savedKey()) unlock(savedKey(), { typed: false }); else $("lock-key").focus();

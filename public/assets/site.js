@@ -1,0 +1,451 @@
+(() => {
+  "use strict";
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const root = document.documentElement;
+  const isPreview = root.classList.contains("is-preview");
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  const finePointer = matchMedia("(hover: hover) and (pointer: fine)");
+  const Play = globalThis.CMPlay;
+  const SVGNS = "http://www.w3.org/2000/svg";
+  const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+  const make = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  };
+
+  /* ---------- Ages, years and the © year ---------- */
+  const updateNumbers = () => {
+    const N = globalThis.CMNumbers;
+    $$("[data-years]").forEach((n) => { n.textContent = N.years(n.dataset.years); });
+    $$("[data-year]").forEach((n) => { n.textContent = N.year(); });
+    // The page already carries the ages from the last publish, so if this fails nothing looks broken.
+    if ($("[data-age]")) fetch("/api/ages").then((r) => r.json()).then((ages) => {
+      $$("[data-age]").forEach((n) => { n.textContent = ages[n.dataset.age] ?? n.textContent; });
+    }).catch(() => {});
+  };
+
+  let toastTimer;
+  const toast = (msg) => {
+    const t = $("[data-toast]");
+    if (!t) return;
+    t.textContent = msg;
+    t.classList.add("is-on");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove("is-on"), 3400);
+  };
+
+  /* ---------- Visit counter (no cookies, nothing personal) ---------- */
+  const count = (type) => {
+    try {
+      if (isPreview || !/(^|\.)catsmeowhighlands\.com$/.test(location.hostname) || localStorage.getItem("cm-owner") === "1") return;
+      let from = "";
+      try { const r = new URL(document.referrer); if (r.hostname !== location.hostname) from = r.hostname; } catch {}
+      navigator.sendBeacon("/api/hit", JSON.stringify({ type, page: document.body.dataset.page, from, small: innerWidth < 760 }));
+    } catch {}
+  };
+
+  /* ---------- Smooth wheel scrolling ---------- */
+  const setupScroll = () => {
+    const on = () => !still.matches && !isPreview;
+    const sync = () => root.classList.toggle("has-smooth", on());
+    sync();
+    still.addEventListener("change", sync);
+    let cur = 0, target = 0, wrote = 0, raf = 0, last = 0;
+    const stop = () => { cancelAnimationFrame(raf); raf = 0; last = 0; };
+    const tick = (now) => {
+      raf = 0;
+      if (Math.abs(scrollY - wrote) > 2) return stop();
+      const dt = Math.min(0.05, last ? (now - last) / 1000 : 1 / 60);
+      last = now;
+      cur += (target - cur) * (1 - Math.exp(-dt * 8.5));
+      const done = Math.abs(target - cur) < 0.35;
+      if (done) cur = target;
+      scrollTo(0, cur);
+      wrote = scrollY;
+      if (done) return stop();
+      raf = requestAnimationFrame(tick);
+    };
+    const scrollsInside = (el, dy) => {
+      for (; el && el !== document.body && el !== root; el = el.parentElement) {
+        if (el.scrollHeight <= el.clientHeight + 1 || !/auto|scroll|overlay/.test(getComputedStyle(el).overflowY)) continue;
+        if (dy > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop > 0) return true;
+      }
+      return false;
+    };
+    addEventListener("wheel", (e) => {
+      if (!on() || e.defaultPrevented || e.ctrlKey || e.metaKey || root.style.overflow === "hidden" || $("dialog[open]")) return;
+      let dy = e.deltaY;
+      if (!dy || Math.abs(e.deltaX) > Math.abs(dy)) return;
+      if (e.deltaMode === 1) dy *= 16; else if (e.deltaMode === 2) dy *= innerHeight;
+      if (scrollsInside(e.target, dy)) return;
+      e.preventDefault();
+      if (!raf) { cur = target = wrote = scrollY; last = 0; raf = requestAnimationFrame(tick); }
+      target = clamp(target + dy, 0, root.scrollHeight - innerHeight);
+    }, { passive: false });
+    addEventListener("touchstart", stop, { passive: true });
+  };
+
+  /* ---------- Navigation: a pill that flows between the links ---------- */
+  const setupNav = (nav) => {
+    const pill = $(".nav-pill", nav), links = $$("a", nav);
+    const active = links.find((a) => a.getAttribute("aria-current"));
+    let L = 0, R = 0, vL = 0, vR = 0, tL = 0, tR = 0, lead = 0, raf = 0, last = 0;
+    const paint = () => {
+      const squash = Math.min(0.1, Math.abs(vL + vR) / 24000);
+      pill.style.width = `${Math.max(0, R - L).toFixed(2)}px`;
+      pill.style.transform = `translate3d(${L.toFixed(2)}px,0,0) scale(1,${(1 - squash).toFixed(4)})`;
+    };
+    const frame = (now) => {
+      const dt = Math.min(0.05, last ? (now - last) / 1000 : 1 / 60);
+      last = now;
+      const kL = lead < 0 ? 560 : 190, kR = lead > 0 ? 560 : 190;
+      const cL = 1.48 * Math.sqrt(kL), cR = 1.48 * Math.sqrt(kR);
+      const steps = Math.ceil(dt * 240), h = dt / steps;
+      for (let s = 0; s < steps; s++) {
+        vL += (kL * (tL - L) - cL * vL) * h; L += vL * h;
+        vR += (kR * (tR - R) - cR * vR) * h; R += vR * h;
+      }
+      if (Math.abs(tL - L) + Math.abs(tR - R) < 0.05 && Math.abs(vL) + Math.abs(vR) < 2) {
+        L = tL; R = tR; vL = vR = 0; raf = 0; last = 0;
+        return paint();
+      }
+      paint();
+      raf = requestAnimationFrame(frame);
+    };
+    const move = (link, animate = true) => {
+      if (!link) return pill.classList.remove("is-on");
+      const l = link.offsetLeft, r = l + link.offsetWidth;
+      if (!animate || !pill.classList.contains("is-on") || still.matches) {
+        cancelAnimationFrame(raf); raf = 0; last = 0;
+        L = tL = l; R = tR = r; vL = vR = 0;
+        paint();
+      } else {
+        lead = Math.sign(l + r - tL - tR);
+        tL = l; tR = r;
+        if (!raf) raf = requestAnimationFrame(frame);
+      }
+      pill.classList.add("is-on");
+    };
+    move(active, false);
+    links.forEach((a) => {
+      a.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") move(a); });
+      a.addEventListener("focus", () => { if (a.matches(":focus-visible")) move(a); });
+    });
+    nav.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") move(active); });
+    nav.addEventListener("focusout", () => move(active));
+    addEventListener("pageshow", (e) => { if (e.persisted) move(active, false); });
+    addEventListener("resize", () => move(active, false));
+    document.fonts?.ready.then(() => move(active, false));
+  };
+
+  /* ---------- Header: steps aside while you read down, comes back when you scroll up ---------- */
+  const setupHeader = () => {
+    const header = $("[data-header]");
+    let last = scrollY, turned = scrollY, down = false;
+    addEventListener("scroll", () => {
+      const y = scrollY, nowDown = y > last;
+      if (y === last) return;
+      if (nowDown !== down) { down = nowDown; turned = last; }
+      last = y;
+      if (y < 140) header.classList.remove("is-away");
+      else if (down && y - turned > 50) header.classList.add("is-away");
+      else if (!down && turned - y > 30) header.classList.remove("is-away");
+    }, { passive: true });
+    header.addEventListener("focusin", () => header.classList.remove("is-away"));
+  };
+
+  const setupGlass = () => {
+    const glass = $$("[data-glass]");
+    if (finePointer.matches) glass.forEach((el) => el.addEventListener("pointermove", (e) => {
+      const r = el.getBoundingClientRect();
+      el.style.setProperty("--gx", `${(e.clientX - r.left).toFixed(1)}px`);
+      el.style.setProperty("--gy", `${(e.clientY - r.top).toFixed(1)}px`);
+    }, { passive: true }));
+    // Chrome can bend what is behind the glass. Safari and Firefox keep the frosted version from the stylesheet.
+    if (!navigator.userAgentData || !CSS.supports("backdrop-filter", "url(#a) blur(1px)")) return;
+    const node = (tag, attrs, parent) => {
+      const n = document.createElementNS(SVGNS, tag);
+      for (const k in attrs) n.setAttribute(k, attrs[k]);
+      parent?.appendChild(n);
+      return n;
+    };
+    const defs = node("svg", { width: 0, height: 0, "aria-hidden": "true" });
+    defs.style.cssText = "position:absolute;width:0;height:0;overflow:hidden;pointer-events:none";
+    document.body.appendChild(defs);
+    const lensMap = (w, h, radius, bevel) => {
+      const c = document.createElement("canvas");
+      c.width = w; c.height = h;
+      const ctx = c.getContext("2d"), img = ctx.createImageData(w, h), px = img.data;
+      const hw = w / 2, hh = h / 2;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const dx = x + 0.5 - hw, dy = y + 0.5 - hh;
+        const qx = Math.abs(dx) - (hw - radius), qy = Math.abs(dy) - (hh - radius);
+        let edge, nx = 0, ny = 0;
+        if (qx > 0 && qy > 0) {
+          const len = Math.hypot(qx, qy);
+          edge = radius - len; nx = (qx / len) * Math.sign(dx); ny = (qy / len) * Math.sign(dy);
+        } else if (qx > qy) { edge = radius - qx; nx = Math.sign(dx); } else { edge = radius - qy; ny = Math.sign(dy); }
+        const t = clamp(1 - edge / bevel, 0, 1), m = t * t * t * (3 - 2 * t), i = (y * w + x) * 4;
+        px[i] = 128 - nx * m * 127; px[i + 1] = 128 - ny * m * 127; px[i + 2] = 128; px[i + 3] = 255;
+      }
+      ctx.putImageData(img, 0, 0);
+      return c.toDataURL();
+    };
+    glass.forEach((el, n) => {
+      const id = `lens-${n}`;
+      const filter = node("filter", { id, x: 0, y: 0, filterUnits: "userSpaceOnUse", primitiveUnits: "userSpaceOnUse", "color-interpolation-filters": "sRGB" }, defs);
+      const map = node("feImage", { x: 0, y: 0, result: "map", preserveAspectRatio: "none" }, filter);
+      node("feDisplacementMap", { in: "SourceGraphic", in2: "map", scale: 24, xChannelSelector: "R", yChannelSelector: "G" }, filter);
+      let size = "";
+      new ResizeObserver(() => {
+        const w = Math.round(el.offsetWidth), h = Math.round(el.offsetHeight);
+        if (!w || !h || size === `${w}x${h}`) return;
+        size = `${w}x${h}`;
+        [filter, map].forEach((x) => { x.setAttribute("width", w); x.setAttribute("height", h); });
+        const radius = Math.min(h, w) / 2;
+        map.setAttribute("href", lensMap(w, h, radius, Math.min(radius * 0.9, 22)));
+        el.style.setProperty("--lens", `url(#${id})`);
+        el.classList.add("has-lens");
+      }).observe(el);
+    });
+  };
+
+  /* ---------- Reviews ---------- */
+  const { config: FIREBASE, load: loadReviews, forget: forgetReviews } = globalThis.CMReviews;
+
+  const stars = (n) => {
+    const wrap = make("div", "stars");
+    wrap.setAttribute("role", "img");
+    wrap.setAttribute("aria-label", `${n} out of 5 stars`);
+    for (let i = 1; i <= 5; i++) {
+      const s = document.createElementNS(SVGNS, "svg");
+      s.setAttribute("viewBox", "0 0 24 24");
+      if (i > n) s.setAttribute("class", "off");
+      const p = document.createElementNS(SVGNS, "path");
+      p.setAttribute("d", "M12 2.6l2.9 5.9 6.5.95-4.7 4.6 1.1 6.45L12 17.45 6.2 20.5l1.1-6.45-4.7-4.6 6.5-.95z");
+      s.appendChild(p);
+      wrap.appendChild(s);
+    }
+    return wrap;
+  };
+
+  const SORTS = {
+    latest: (a, b) => b.at - a.at,
+    oldest: (a, b) => a.at - b.at,
+    highest: (a, b) => b.rating - a.rating,
+    lowest: (a, b) => a.rating - b.rating,
+  };
+  const showReviews = async () => {
+    const list = $("[data-reviews]");
+    if (!list) return;
+    const avg = $("[data-average]");
+    try {
+      const hidden = new Set(list.dataset.hidden.split(",").filter(Boolean));
+      const all = (await loadReviews()).filter((r) => !hidden.has(r.id));
+      const shown = [...all].sort(SORTS[$("[data-sort]")?.value || "latest"]).slice(0, Number(list.dataset.limit) || undefined);
+      // Reviews are typed by visitors, so they only ever go in as text, never as HTML.
+      list.replaceChildren(...shown.map((r, i) => {
+        const card = make("article", "review");
+        card.style.setProperty("--d", i);
+        card.append(stars(r.rating), make("p", "", `“${r.text}”`), make("footer", "", r.author));
+        return card;
+      }));
+      if (!shown.length) list.append(make("p", "reviews-note", "No reviews yet."));
+      if (avg) {
+        avg.replaceChildren();
+        if (all.length) {
+          const mean = all.reduce((s, r) => s + r.rating, 0) / all.length;
+          avg.append("Average Rating:", make("b", "", mean.toFixed(1)), stars(Math.round(mean)));
+        }
+      }
+    } catch {
+      list.replaceChildren(make("p", "reviews-note", "Reviews couldn't load. Please refresh the page to try again."));
+    }
+    list.setAttribute("aria-busy", "false");
+  };
+
+  // Posting uses Firebase's own library, the same way the old site did. It only downloads when the form opens.
+  let firebasePromise = null;
+  const firebase = () => (firebasePromise ||= (async () => {
+    const base = "https://www.gstatic.com/firebasejs/10.11.0";
+    const [app, store] = await Promise.all([import(`${base}/firebase-app.js`), import(`${base}/firebase-firestore.js`)]);
+    const db = store.getFirestore(app.initializeApp(FIREBASE));
+    return (review) => store.addDoc(store.collection(db, "reviews"), { ...review, createdAt: store.serverTimestamp() });
+  })().catch((e) => { firebasePromise = null; throw e; }));
+
+  const setupReviewForm = () => {
+    const dialog = $("[data-review-dialog]"), form = $("[data-review-form]");
+    if (!dialog) return;
+    const error = $("[data-form-error]", form), submit = $("[type=submit]", form);
+    $("[data-add-review]").addEventListener("click", () => {
+      if (isPreview) return;
+      dialog.showModal();
+      firebase().catch(() => {});
+    });
+    $("[data-close]", dialog).addEventListener("click", () => dialog.close());
+    dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); });
+    $("[data-sort]").addEventListener("change", showReviews);
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const data = new FormData(form);
+      const review = { author: String(data.get("author") || "").trim(), rating: Number(data.get("rating")), text: String(data.get("text") || "").trim() };
+      error.hidden = !!(review.author && review.rating && review.text);
+      if (!error.hidden) { error.textContent = "Please add your name, a star rating and your review."; return; }
+      submit.setAttribute("aria-busy", "true");
+      try {
+        await (await firebase())(review);
+        count("review");
+        form.reset();
+        dialog.close();
+        toast("Thanks for your review!");
+        forgetReviews();
+        showReviews();
+      } catch {
+        error.textContent = "Your review didn't send. Please check your connection and try again.";
+        error.hidden = false;
+      }
+      submit.removeAttribute("aria-busy");
+    });
+  };
+
+  /* ---------- Contact form ---------- */
+  const setupContact = () => {
+    const form = $("[data-contact-form]");
+    if (!form) return;
+    form.noValidate = true;
+    const error = $("[data-form-error]", form), submit = $("[type=submit]", form);
+    form.addEventListener("input", (e) => e.target.closest(".field")?.classList.remove("is-bad"));
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (isPreview) return;
+      const bad = $$("input, textarea", form).filter((f) => { const no = !f.value.trim() || !f.checkValidity(); f.closest(".field").classList.toggle("is-bad", no); return no; });
+      error.hidden = !bad.length;
+      if (bad.length) {
+        error.textContent = bad.length === 1 && bad[0].type === "email" && bad[0].value.trim() ? "That email address doesn't look right." : "Please fill in every box.";
+        bad[0].focus();
+        return;
+      }
+      submit.setAttribute("aria-busy", "true");
+      try {
+        const res = await fetch(form.action, { method: "POST", body: new FormData(form), headers: { Accept: "application/json" } });
+        if (!res.ok) throw new Error();
+        count("message");
+        const done = make("div", "form-done");
+        done.append($(".paw").cloneNode(true), make("h2", "", "Message sent"), make("p", "lede", "Thanks! We'll get back to you by email."));
+        done.tabIndex = -1;
+        form.replaceWith(done);
+        done.focus({ preventScroll: true });
+        Play.purr();
+      } catch {
+        error.textContent = "Your message didn't send. Please check your connection and try again.";
+        error.hidden = false;
+        submit.removeAttribute("aria-busy");
+      }
+    });
+  };
+
+  /* ---------- Speech bubble: grows and shrinks to fit each line. Petting the cat brings up the next one. ---------- */
+  let bubbleTimer, nextLine = () => {};
+  const setupBubble = () => {
+    clearInterval(bubbleTimer);
+    const box = $("[data-bubble]"), lines = $$("p", box || document.createElement("i"));
+    if (!lines.length) return;
+    let i = 0;
+    const fit = () => {
+      box.style.setProperty("--bw", `${lines[i].offsetWidth}px`);
+      box.style.setProperty("--bh", `${lines[i].offsetHeight}px`);
+    };
+    nextLine = () => {
+      lines[i].classList.remove("is-on");
+      i = (i + 1) % lines.length;
+      lines[i].classList.add("is-on");
+      fit();
+    };
+    const again = () => { clearInterval(bubbleTimer); if (lines.length > 1) bubbleTimer = setInterval(() => { if (!document.hidden) nextLine(); }, 4600); };
+    again();
+    fit();
+    box.onclick = () => { if (!isPreview && !Play.calm.matches) { nextLine(); again(); } };
+    document.fonts?.ready.then(fit);
+    new ResizeObserver(fit).observe(box.parentElement);
+  };
+  document.addEventListener("cm:pet", (e) => { if ($("[data-bubble]")?.parentElement.contains(e.detail)) nextLine(); });
+
+  /* ---------- Services: tap a tab or swipe the list. The yellow pill follows your finger. ---------- */
+  const setupTabs = () => {
+    const box = $("[data-tabs]");
+    if (!box) return;
+    const tabs = $$("[role=tab]", box), panels = $$("[role=tabpanel]", box), bar = $(".segmented", box), row = $(".panels", box);
+    let now = Math.max(0, tabs.findIndex((t) => t.getAttribute("aria-selected") === "true"));
+    const mix = (list, at, get) => { const a = Math.floor(at), b = Math.min(list.length - 1, a + 1); return get(list[a]) + (get(list[b]) - get(list[a])) * (at - a); };
+    const mark = (i) => tabs.forEach((t, n) => { t.setAttribute("aria-selected", String(n === i)); t.tabIndex = n === i ? 0 : -1; });
+    const follow = () => {
+      const at = clamp(row.scrollLeft / (row.clientWidth || 1), 0, tabs.length - 1);
+      bar.style.setProperty("--sx", `${mix(tabs, at, (t) => t.offsetLeft)}px`);
+      bar.style.setProperty("--sw", `${mix(tabs, at, (t) => t.offsetWidth)}px`);
+      row.style.setProperty("--ph", `${mix(panels, at, (p) => p.scrollHeight)}px`);
+      if (Math.round(at) !== now) { now = Math.round(at); mark(now); }
+    };
+    const pick = (i, focus) => {
+      if (focus) tabs[i].focus({ preventScroll: true });
+      row.scrollTo({ left: i * row.clientWidth, behavior: still.matches || isPreview ? "instant" : "smooth" });
+    };
+    tabs.forEach((t, i) => {
+      t.addEventListener("click", () => pick(i));
+      t.addEventListener("keydown", (e) => {
+        const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+        if (step) { e.preventDefault(); pick((i + step + tabs.length) % tabs.length, true); }
+      });
+    });
+    row.addEventListener("scroll", follow, { passive: true });
+    // Puts the open tab back in place when the page changes width, for example when a tablet is turned.
+    let wide = -1;
+    const sizes = new ResizeObserver(() => { if (row.clientWidth !== wide) { wide = row.clientWidth; row.scrollLeft = now * wide; } follow(); });
+    sizes.observe(bar);
+    sizes.observe(row);
+  };
+
+  /* ---------- Everything inside the page. The editor's preview calls this again after each change. ---------- */
+  let revealer;
+  const mount = () => {
+    updateNumbers();
+    Play.mount();
+    setupBubble();
+    setupTabs();
+    showReviews();
+    setupReviewForm();
+    setupContact();
+    if (isPreview || still.matches || !("IntersectionObserver" in window)) return;
+    revealer?.disconnect();
+    revealer = new IntersectionObserver((entries) => entries.forEach((e) => {
+      if (!e.isIntersecting) return;
+      e.target.classList.add("is-in");
+      revealer.unobserve(e.target);
+      Play.swingIn(e.target);
+    }), { rootMargin: "0px 0px -8% 0px" });
+    root.classList.add("js-reveal");
+    $$("[data-reveal]").forEach((el) => revealer.observe(el));
+  };
+
+  // Opened straight from a folder there is no server to turn /about into about.html, so do it here.
+  if (location.protocol === "file:") {
+    addEventListener("click", (e) => {
+      const a = e.target.closest?.('a[href^="/"]');
+      if (!a) return;
+      e.preventDefault();
+      location.href = a.getAttribute("href") === "/" ? "index.html" : `${a.getAttribute("href").slice(1)}.html`;
+    });
+  }
+
+  $$("[data-nav]").forEach(setupNav);
+  setupHeader();
+  setupGlass();
+  setupScroll();
+  mount();
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) updateNumbers(); });
+  count("view");
+
+  globalThis.CM = { mount };
+})();

@@ -272,6 +272,35 @@ strong { font-weight: 650; }
 .pay .tag-disc { width: clamp(230px, 23vw, 300px); }
 .pay .tag-disc b { font-size: calc(clamp(3.6rem, 6vw, 5.2rem) * var(--fit, 1)); }
 .pay .tag-disc span { font-size: 1.35rem; }
+/* A client's booking */
+.band-visits h1, .band-visits .lede { overflow-wrap: anywhere; }
+.trip-help .btn { min-height: 62px; padding-inline: 34px; font-size: 1.12rem; }
+.trip-days { width: min(100%, 480px); padding-top: 90px; }
+.trip-days h2 { font-size: clamp(1.9rem, 2.8vw, 2.5rem); overflow-wrap: anywhere; }
+.trip-dates { margin-top: 10px; color: var(--ink-2); }
+.days { margin: 26px 0 0; padding: 0; border-top: 1px solid var(--line); list-style: none; }
+.days li { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 76px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.days b, .days div > span { display: block; }
+.days b { font: 700 1.2rem/1.3 var(--display); }
+.days div > span { margin-top: 2px; color: var(--ink-2); }
+.days .is-today div > span { color: var(--ink); font-weight: 600; }
+.paws { display: flex; gap: 8px; }
+.days .paw { width: 32px; height: 32px; padding: 1px; color: #fff; stroke: var(--line-2); stroke-width: 4; overflow: visible; }
+.days .paw.is-on { color: var(--yellow); stroke: var(--ink); }
+.days .paw.is-new { animation: stamp .7s var(--out) backwards; }
+@keyframes stamp { from { opacity: 0; transform: scale(2.4) rotate(-22deg); } }
+.trip-days .btn { width: 100%; margin-top: 22px; }
+.trip-note { margin-top: 30px; padding: 22px 26px; border-radius: 26px; background: var(--mist); }
+.trip-note h3 { font-size: 1.25rem; }
+.trip-note p { margin-top: 6px; white-space: pre-line; overflow-wrap: anywhere; }
+.trip-pay { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px clamp(24px, 4vw, 60px); padding-top: clamp(40px, 5vw, 72px); border-top: 1px solid var(--line-2); }
+.trip-owed h2 { font-size: clamp(1.9rem, 2.8vw, 2.5rem); }
+.trip-owed p { display: grid; justify-items: start; margin-top: 14px; color: var(--ink-2); font-size: 1.15rem; line-height: 1.4; }
+.trip-owed b { color: var(--ink); font: 850 clamp(3.6rem, 6.4vw, 5.6rem)/1.05 var(--display); letter-spacing: -.045em; }
+.trip-pay .pay-form { padding-top: 4px; }
+.trip-paid { display: flex; align-items: center; gap: 16px; padding-top: clamp(32px, 4vw, 52px); border-top: 1px solid var(--line-2); font: 700 1.5rem/1.2 var(--display); }
+.trip-paid .paw { width: 34px; height: 34px; color: var(--yellow); stroke: var(--ink); stroke-width: 4; overflow: visible; }
+
 .pay-form { display: grid; justify-items: start; gap: 22px; padding-top: 96px; }
 .pay-form h2 { font-size: clamp(1.9rem, 2.8vw, 2.5rem); }
 .pay-part { display: grid; justify-items: start; gap: 22px; width: 100%; }
@@ -511,6 +540,13 @@ strong { font-weight: 650; }
   .tips legend { width: 100%; text-align: center; }
   .pay-form .btn { width: 100%; }
   .pay-scan { display: none; }
+  .trip-days { width: 100%; padding-top: 0; }
+  .trip-days h2, .trip-dates { text-align: center; }
+  .trip-help .btn { width: 100%; }
+  .trip-pay { grid-template-columns: minmax(0, 1fr); gap: 30px; }
+  .trip-owed { text-align: center; }
+  .trip-owed p { justify-items: center; }
+  .trip-paid { justify-content: center; }
   .price-note.is-plain { margin-top: 44px; }
   .is-full .plan-copy p { grid-column: 1 / -1; margin: 0; }
 

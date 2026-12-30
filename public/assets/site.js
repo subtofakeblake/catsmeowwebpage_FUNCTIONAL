@@ -418,12 +418,12 @@
   };
 
   /* ---------- Pay page: the total follows the number of visits, and Venmo opens with it filled in ---------- */
-  let followLink = null, wake = null;
+  let followLink = null, wake = null, payFor = null;
   addEventListener("pageshow", (e) => { if (e.persisted) wake?.(); }); // back from Stripe with the Back button
   addEventListener("hashchange", () => followLink?.());
   const setupPay = () => {
-    const pay = $("[data-pay]");
-    followLink = null;
+    const pay = $("[data-pay]"), onVisits = document.body.dataset.page === "visits"; // on a booking's page the number of visits is already set
+    followLink = payFor = null;
     if (!pay) return;
     // Stripe sends people back here: /pay?paid when it's done, /pay?back if they changed their mind. The pretend checkout uses /pay?paid-test.
     const kept = "cm-pay";
@@ -434,7 +434,11 @@
       pay.closest(".section").hidden = true;
       return;
     }
-    if (location.search === "?back") history.replaceState(history.state, "", `/pay${sessionStorage.getItem(kept) || ""}`);
+    if (location.search === "?back") {
+      const from = sessionStorage.getItem(kept) || "/pay";
+      if (from.startsWith("/visits")) return location.replace(from);
+      history.replaceState(history.state, "", from);
+    }
     const { venmo } = pay.dataset, price = Math.round(pay.dataset.price * 100); // in cents, so every total is exact
     const box = $("[data-visits]", pay), go = $("[data-pay-link]", pay), card = $("[data-pay-card]", pay), oops = $("[data-oops]", pay), scan = $("[data-scan]", pay), hold = $(".tag-hold", pay), total = $("[data-total]", pay), tipLine = $("[data-tip-line]", pay);
     const tips = $$("[name=tip]", pay), own = $("[data-own]", pay), ownBox = own && $("input", own);
@@ -451,20 +455,20 @@
       tipLine.hidden = !tip;
       $$("[data-each]", pay).forEach((el) => { el.textContent = `$${el.dataset.each * visits}`; });
       order = { visits, tip };
-      spot = `#${trip ? CMNumbers.booking.write(trip, tip) : `${visits}${tip ? `t${tip}` : ""}`}`;
+      spot = onVisits ? `/visits${location.hash}` : `/pay#${trip ? CMNumbers.booking.write(trip, tip) : `${visits}${tip ? `t${tip}` : ""}`}`;
       if (go) $("[data-pay-words]", go).textContent = `Pay $${amount(sum)} with Venmo`;
       if (card) $("[data-card-words]", card).textContent = `Pay $${amount(sum)} by card`;
       // "Private" keeps it out of Venmo's public feed, so nobody can see that a house is empty.
       if (venmo) go.href = `https://venmo.com/${venmo}?${new URLSearchParams({ txn: "pay", amount: (sum / 100).toFixed(2), note: `Cat sitting, ${words}${tip ? ` plus $${tip} tip` : ""}`, audience: "private" })}`;
       $$("[data-step]", pay).forEach((b) => { b.disabled = Number(b.dataset.step) < 0 ? visits === 1 : visits === most; });
-      const codeFor = (hash) => globalThis.CMQR?.(`https://catsmeowhighlands.com/pay${hash}`);
-      const code = codeFor(spot) || (trip && codeFor(`#${CMNumbers.booking.write({ ...trip, name: "" }, tip)}`)); // a long name doesn't fit in the scan code
+      const codeFor = (path) => globalThis.CMQR?.(`https://catsmeowhighlands.com${path}`);
+      const code = codeFor(spot) || (trip && codeFor(`/pay#${CMNumbers.booking.write({ ...trip, name: "" }, tip)}`)); // a long name doesn't fit in the scan code
       if (code) {
         $("svg", scan).setAttribute("viewBox", `0 0 ${code.size} ${code.size}`);
         $("path", scan).setAttribute("d", code.path);
         scan.hidden = false;
       }
-      if (drawn) Play.swingIn(hold);
+      if (drawn && hold) Play.swingIn(hold);
       drawn = true;
     };
     const rest = () => card?.removeAttribute("aria-busy");
@@ -493,17 +497,18 @@
       const next = within(n);
       if (typing && next === visits) return;
       visits = next;
-      if (!typing) box.value = visits;
+      if (box && !typing) box.value = visits;
       draw();
     };
+    if (onVisits) payFor = (n) => { most = 999; if (n !== visits || !drawn) setVisits(n); };
     $$("[data-step]", pay).forEach((b) => b.addEventListener("click", () => setVisits(visits + Number(b.dataset.step))));
-    box.addEventListener("focus", () => box.select());
-    box.addEventListener("input", () => {
+    box?.addEventListener("focus", () => box.select());
+    box?.addEventListener("input", () => {
       box.value = box.value.replace(/\D/g, "");
       if (Number(box.value)) setVisits(Number(box.value), true);
     });
-    box.addEventListener("blur", () => { box.value = visits; });
-    box.addEventListener("keydown", (e) => {
+    box?.addEventListener("blur", () => { box.value = visits; });
+    box?.addEventListener("keydown", (e) => {
       const by = { ArrowUp: 1, ArrowDown: -1 }[e.key];
       if (by) { e.preventDefault(); setVisits(visits + by); }
     });
@@ -524,6 +529,7 @@
     });
     ownBox?.addEventListener("blur", () => { ownBox.value = typed || ""; });
 
+    if (onVisits) return;
     // catsmeowhighlands.com/pay#3 starts at 3 visits. The scan code adds the whole tip: #3t15 is $15.
     // Links made in Admin are a code with the dates too (see numbers.js), and then the number of visits is already set.
     const follow = () => {
@@ -558,6 +564,109 @@
     followLink = follow;
   };
 
+  /* ---------- A client's own page: /visits#code. We make it in Admin, and it fills in as we visit. ---------- */
+  let checkVisits = null, visitsTimer = 0;
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) checkVisits?.(); });
+  const setupVisits = () => {
+    const box = $("[data-trip]"), T = CMNumbers.trips;
+    clearInterval(visitsTimer);
+    checkVisits = null;
+    if (!box) return;
+    const title = $("#main h1"), lede = $(".band .lede"), card = $("[data-booking]", box), help = $("[data-help]", box), list = $("[data-days]", box), more = $("[data-more]", box), note = $("[data-note]", box), again = $("[data-again]", box);
+    const payBox = $("[data-trip-pay]"), paw = $("svg", list), empty = lede.textContent;
+    let shown = null, all = false;
+    lede.setAttribute("role", "status");
+    list.replaceChildren();
+    const near = (date) => { const n = T.until(date); return n === 1 ? "tomorrow" : `on ${T.say(date)}`; };
+    const visits = (n) => `${n} visit${n === 1 ? "" : "s"}`;
+    const times = (marks) => marks.filter((m) => typeof m === "string").map(T.time).join(" and ");
+    // What's going on right now, in a sentence.
+    const status = ({ cats, days }) => {
+      const now = T.today(), who = cats ? ` ${cats}` : "", first = days[0][0], wait = T.until(first), next = days.find(([d]) => d > now), day = days.find(([d]) => d === now);
+      if (wait > 0) return `We start visiting${who} ${wait === 1 ? `tomorrow, ${T.say(first)}` : `on ${T.say(first)}. That's in ${wait} days`}.`;
+      if (T.until(days.at(-1)[0]) < 0) return `Your booked dates ended on ${T.say(days.at(-1)[0])}. Thank you for having us!`;
+      if (!day) return `No visit today. Our next one is ${near(next[0])}.`;
+      const done = day[2].filter(Boolean), left = day[1] - done.length, at = times(done);
+      if (!done.length) return `We're visiting${who} ${day[1] === 1 ? "today" : day[1] === 2 ? "twice today" : `${day[1]} times today`}.`;
+      return `We visited${who} today${at ? ` at ${at}` : ""}. ${left ? `${left} more to go today.` : next ? `Our next visit is ${near(next[0])}.` : "That was the last visit."}`;
+    };
+    const row = ([date, n, marks], now) => {
+      const done = marks.filter(Boolean).length, at = times(marks), today = date === now, li = make("li", `${done === n ? "is-done" : ""}${today ? " is-today" : ""}`), words = make("div"), paws = make("span", "paws");
+      const said = done ? `Visited${at ? ` at ${at}` : ""}${done < n && date >= now ? `, ${n - done} more today` : ""}` : date < now ? "Not marked yet" : today ? `Today, ${visits(n)}` : visits(n);
+      words.append(make("b", "", T.say(date, { weekday: "short", month: "short", day: "numeric" })), make("span", "", said));
+      marks.forEach((m, i) => {
+        const p = paw.cloneNode(true), was = shown?.days.find(([d]) => d === date)?.[2][i];
+        if (m) p.classList.add("is-on");
+        if (m && shown && !was) p.classList.add("is-new");
+        paws.append(p);
+      });
+      li.append(words, paws);
+      return li;
+    };
+    const draw = (b) => {
+      const now = T.today(), { days } = b, sum = days.reduce((n, d) => n + d[1], 0), done = days.reduce((n, d) => n + d[2].filter(Boolean).length, 0), wait = T.until(days[0][0]);
+      title.textContent = b.name ? `Hi, ${b.name}!` : "Your Visits";
+      const said = status(b);
+      if (lede.textContent !== said) lede.textContent = said;
+      const [big, small] = wait > 0 ? [`${wait}`, wait === 1 ? "day to go" : "days to go"] : wait === 0 && !done ? ["Today", "first visit"] : [`${done} of ${sum}`, "visits done"];
+      const tag = $("[data-big]", card), before = tag.textContent;
+      tag.textContent = big;
+      tag.style.setProperty("--fit", Math.min(1, 4.4 / big.length).toFixed(3));
+      $("[data-small]", card).textContent = small;
+      $("[data-cats]", card).textContent = b.cats || "Your dates";
+      $("[data-when]", card).textContent = `${T.dates(days, b.every)}, ${visits(sum)}`;
+      // A long booking shows the days around today, with a button for the rest.
+      const from = Math.max(0, Math.min(days.length - 7, days.findIndex(([d]) => d >= now) < 0 ? days.length : days.findIndex(([d]) => d >= now) - 2)), cut = days.length > 10 && !all;
+      list.replaceChildren(...(cut ? days.slice(from, from + 7) : days).map((d) => row(d, now)));
+      more.hidden = !cut;
+      more.textContent = `Show all ${days.length} days`;
+      note.hidden = !b.note;
+      $("p", note).textContent = b.note;
+      card.hidden = false;
+      help.hidden = true;
+      if (payBox) {
+        payBox.hidden = false;
+        $("[data-pay]", payBox).hidden = b.paid;
+        $("[data-paid]", payBox).hidden = !b.paid;
+        payFor?.(sum);
+      }
+      if (shown && before !== big) Play.swingIn($(".tag-hold", card));
+      shown = b;
+    };
+    const stop = (words, retry) => {
+      shown = null;
+      title.textContent = "Your Visits";
+      lede.textContent = words;
+      card.hidden = true;
+      if (payBox) payBox.hidden = true;
+      help.hidden = false;
+      $("a", help).hidden = retry;
+      again.hidden = !retry;
+    };
+    let turn = 0;
+    const load = async (fresh) => {
+      const id = location.hash.slice(1), mine = ++turn;
+      if (id === "main") return; // the "Skip to content" link
+      if (!id) return stop(empty);
+      if (fresh) { stop("Getting your dates."); help.hidden = true; }
+      let res, b;
+      try {
+        res = await fetch("/api/booking", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }), signal: AbortSignal.timeout(15000) });
+        b = await res.json();
+      } catch {}
+      if (mine !== turn || !box.isConnected) return;
+      if (res?.ok && b?.days) return draw(b);
+      if (b?.error === "gone") return stop("This link doesn't work anymore. Contact us and we'll send you a new one.");
+      if (!shown) stop("Your dates didn't load. Check your internet and try again.", true); // otherwise keep what's already on the page
+    };
+    more.addEventListener("click", () => { all = true; draw(shown); $("li", list).scrollIntoView({ block: "center" }); });
+    again.addEventListener("click", () => load(true));
+    followLink = () => { all = false; load(true); };
+    checkVisits = () => { if (shown) load(); };
+    visitsTimer = setInterval(() => { if (!document.hidden) checkVisits(); }, 12e4);
+    load(true);
+  };
+
   /* ---------- Everything inside the page. The editor's preview calls this again after each change. ---------- */
   let revealer, reviewsUp;
   const mount = () => {
@@ -569,6 +678,7 @@
     setupReviewForm();
     setupContact();
     setupPay();
+    setupVisits();
     if (isPreview || still.matches || !("IntersectionObserver" in window)) return;
     revealer?.disconnect();
     revealer = new IntersectionObserver((entries) => entries.forEach((e) => {
@@ -599,7 +709,7 @@
     const HOUR = 36e5, FRESH = 6e4;
     const keyOf = (path) => path.replace(/(index)?(\.html)?\/?$/, "") || "/";
     const known = new Set($$(".site-header a").map((a) => keyOf(a.pathname)));
-    if (document.body.dataset.page === "pay") known.add("/pay");
+    if (/^(pay|visits)$/.test(document.body.dataset.page)) known.add(`/${document.body.dataset.page}`);
     const pages = new Map(), kept = [];
     let now = keyOf(location.pathname), turn = 0, entry = 0, entries = 0, shown = 0;
     const spots = new Map(); // how far down each step of the history was

@@ -2,7 +2,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { getStore } from "@netlify/blobs";
 
-const PAGES = new Set(["home", "about", "services", "pricing", "reviews", "contact", "pay"]);
+const PAGES = new Set(["home", "about", "services", "pricing", "reviews", "contact", "pay", "visits"]);
 const TYPES = new Set(["view", "message", "review"]);
 const BOTS = /bot|crawl|spider|slurp|preview|headless|lighthouse|monitor|curl|wget|python|axios/i;
 const day = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date());

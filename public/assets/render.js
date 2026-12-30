@@ -12,6 +12,7 @@
     { id: "reviews", file: "reviews.html", href: "/reviews", nav: "Reviews", icon: "star" },
     { id: "contact", file: "contact.html", href: "/contact", nav: null, name: "Contact" },
     { id: "pay", file: "pay.html", href: "/pay", nav: null, name: "Pay", unlisted: true }, // only for people who get the link
+    { id: "visits", file: "visits.html", href: "/visits", nav: null, name: "Visits", unlisted: true }, // a client's own booking, made in Admin
   ];
 
   // The Pay page's first wording, for versions of the site from before it existed.
@@ -24,6 +25,8 @@
     tips: "2, 5, 10",
     note: { title: "Haven't booked yet?", text: "[Contact us](/contact) first so we can make sure we're free on your dates." },
   };
+  // A booking's page. site.js fills in the rest from the code in the link.
+  const VISITS = { tab: "Your Cat Sitting Visits", heading: "Your Visits", intro: "Open the link we sent you to see your dates here." };
   // Takes a Venmo name however it was pasted (@name, or a link to the profile) and gives back just the name.
   const venmoName = (raw) => {
     const name = String(raw ?? "").trim().match(/^(?:(?:https?:\/\/)?(?:www\.|account\.)?venmo\.com\/(?:u\/)?)?@?([\w-]{3,30})\/?(?:\?.*)?$/i)?.[1];
@@ -109,7 +112,7 @@
     </ul>`;
 
   function create(content, opts = {}) {
-    const c = { ...content, pay: { ...PAY, ...content.pay } };
+    const c = { ...content, pay: { ...PAY, ...content.pay }, visits: VISITS };
     const now = opts.now || new Date();
     const at = (path) => path.split(".").reduce((o, k) => o?.[k], c);
     // In the editor's preview every piece of text carries its path, so a click can find its field.
@@ -174,6 +177,21 @@
 
     const venmo = venmoName(c.pay.venmo), price = visitPrice(c), { tips } = tipChoices(c.pay.tips);
     const cards = /^(on|test)$/.test(c.pay.cards), trying = c.pay.cards === "test", canPay = opts.preview || ((venmo || cards) && price);
+
+    // Tips and ways to pay, for the Pay page and for the bottom of a booking.
+    const payChoices = !canPay ? "" : `${tips.length ? `<fieldset class="tips">
+            <legend${mark("pay.tips")}>Add a tip?</legend>
+            <div class="tip-row">${tips.map((t) => `<label><input type="radio" name="tip" value="${t}" autocomplete="off"><span data-each="${t}">$${t}</span></label>`).join("")}</div>
+            <div class="tip-row"><label><input type="radio" name="tip" value="" autocomplete="off" checked><span>No tip</span></label><label><input type="radio" name="tip" value="own" autocomplete="off"><span>Custom</span></label></div>
+            <label class="tip-own" data-own hidden>Tip amount<span>$<input inputmode="numeric" autocomplete="off" placeholder="0"></span></label>
+          </fieldset>` : ""}
+          <div class="pay-ways">
+            ${venmo || !cards ? `<a class="btn btn-dark" data-pay-link href="${venmo ? `https://venmo.com/${venmo}` : "#"}"${mark("pay.venmo")}>${VENMO}<span data-pay-words>Pay with Venmo</span></a>` : ""}
+            ${cards ? `<button type="button" class="btn btn-line pay-card" data-pay-card${mark("pay.cards")}>${trying ? `<span class="pay-test">Test</span>` : ""}<span data-card-words>Pay by card</span>${CARDS}</button>
+            <p class="pay-oops" data-oops role="alert" hidden>That didn't open. ${venmo ? "Try again, or pay with Venmo." : `Try again, or <a href="/contact">contact us</a>.`}</p>
+            ${trying ? `<p class="pay-small">We're still testing the card button, so it doesn't take real money yet.${venmo ? " Please pay with Venmo." : ""}</p>` : `<p class="pay-small pay-by">${STRIPE}<span>Secure checkout by Stripe. We never see your card number.</span></p>`}` : `<p class="pay-small">You'll finish paying in Venmo.</p>`}
+          </div>
+          <div class="pay-scan" data-scan hidden><svg role="img" aria-label="Code to scan with your phone"><path/></svg><p><b>On a computer?</b>Scan this with your phone to pay.</p></div>`;
 
     const band = (page) => `<section class="band band-${page.id}">
       <div class="wrap">
@@ -326,23 +344,34 @@
           </div>
           <div class="pay-part" data-choose><h2 id="pay-visits">How many visits?</h2>
           <div class="steps"><button type="button" data-step="-1" aria-label="One less visit"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><input data-visits inputmode="numeric" maxlength="2" autocomplete="off" value="1" aria-labelledby="pay-visits"><button type="button" data-step="1" aria-label="One more visit"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><span>$${price} each</span></div></div>
-          ${tips.length ? `<fieldset class="tips">
-            <legend${mark("pay.tips")}>Add a tip?</legend>
-            <div class="tip-row">${tips.map((t) => `<label><input type="radio" name="tip" value="${t}" autocomplete="off"><span data-each="${t}">$${t}</span></label>`).join("")}</div>
-            <div class="tip-row"><label><input type="radio" name="tip" value="" autocomplete="off" checked><span>No tip</span></label><label><input type="radio" name="tip" value="own" autocomplete="off"><span>Custom</span></label></div>
-            <label class="tip-own" data-own hidden>Tip amount<span>$<input inputmode="numeric" autocomplete="off" placeholder="0"></span></label>
-          </fieldset>` : ""}
-          <div class="pay-ways">
-            ${venmo || !cards ? `<a class="btn btn-dark" data-pay-link href="${venmo ? `https://venmo.com/${venmo}` : "#"}"${mark("pay.venmo")}>${VENMO}<span data-pay-words>Pay with Venmo</span></a>` : ""}
-            ${cards ? `<button type="button" class="btn btn-line pay-card" data-pay-card${mark("pay.cards")}>${trying ? `<span class="pay-test">Test</span>` : ""}<span data-card-words>Pay by card</span>${CARDS}</button>
-            <p class="pay-oops" data-oops role="alert" hidden>That didn't open. ${venmo ? "Try again, or pay with Venmo." : `Try again, or <a href="/contact">contact us</a>.`}</p>
-            ${trying ? `<p class="pay-small">We're still testing the card button, so it doesn't take real money yet.${venmo ? " Please pay with Venmo." : ""}</p>` : `<p class="pay-small pay-by">${STRIPE}<span>Secure checkout by Stripe. We never see your card number.</span></p>`}` : `<p class="pay-small">You'll finish paying in Venmo.</p>`}
-          </div>
-          <div class="pay-scan" data-scan hidden><svg role="img" aria-label="Code to scan with your phone"><path/></svg><p><b>On a computer?</b>Scan this with your phone to pay.</p></div>
+          ${payChoices}
         </div>
       </div>
       <div class="price-note is-plain" data-unbooked data-reveal>${el("h2", "pay.note.title")}${el("p", "pay.note.text")}</div>
     </section>` : ""),
+      visits: () => `<section class="section wrap" data-trip>
+      <div class="trip-help" data-help><a class="btn btn-dark" href="/contact">Contact us</a><button type="button" class="btn btn-dark" data-again hidden>Try again</button></div>
+      <div class="collar pay trip" style="--n:2" data-booking hidden>
+        <span class="strap" aria-hidden="true"></span>
+        <div class="plan"><div class="tag-hold" data-reveal><div class="tag" data-tag><span class="tag-ring" aria-hidden="true"></span><p class="tag-disc"><b data-big></b><span data-small></span></p></div></div></div>
+        <div class="trip-days" data-reveal>
+          <h2 data-cats></h2>
+          <p class="trip-dates" data-when></p>
+          <ol class="days" data-days>${ICONS.paw}</ol>
+          <button type="button" class="btn btn-line" data-more hidden></button>
+          <div class="trip-note" data-note hidden><h3>From us</h3><p></p></div>
+        </div>
+      </div>
+    </section>
+    ${canPay ? `<section class="section wrap" data-trip-pay hidden>
+      <div class="trip-pay" data-pay data-venmo="${esc(venmo)}" data-price="${price}" data-cards="${cards ? c.pay.cards : "off"}">
+        <div class="trip-owed"><h2>Pay for your visits</h2><p role="status"><b data-total>$${price}</b><span data-count>1 visit</span><span data-tip-line hidden></span></p></div>
+        <div class="pay-form">
+          ${payChoices}
+        </div>
+      </div>
+      <p class="trip-paid" data-paid hidden>${ICONS.paw}<span>All paid. Thank you!</span></p>
+    </section>` : ""}`,
     };
 
     const page = (id) => {
@@ -377,7 +406,7 @@
   <link rel="stylesheet" href="assets/site.css">
   <script src="assets/numbers.js" defer></script>
   <script src="assets/reviews.js" defer></script>
-  <script src="assets/play.js" defer></script>${id === "pay" ? '\n  <script src="assets/qr.js" defer></script>' : ""}
+  <script src="assets/play.js" defer></script>${/^(pay|visits)$/.test(id) ? '\n  <script src="assets/qr.js" defer></script>' : ""}
   <script src="assets/site.js" defer></script>
 </head>
 <body data-page="${id}">

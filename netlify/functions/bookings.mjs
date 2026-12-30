@@ -1,0 +1,101 @@
+// Bookings live in Netlify's private storage, never in the repo, because they say when someone is away.
+// /api/bookings needs the editor's GitHub key. /api/booking shows one booking to whoever has its long random code.
+import { randomBytes } from "node:crypto";
+import { getStore } from "@netlify/blobs";
+import allowed from "../allowed.mjs";
+import "../../public/assets/numbers.js";
+
+const { booking: B, trips: T } = globalThis.CMNumbers;
+const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+const box = () => getStore({ name: "bookings", consistency: "strong" });
+const CODE = /^[0-9a-v]{16}$/;
+
+const tries = new Map();
+const tooMany = (ip) => {
+  const now = Date.now(), mine = (tries.get(ip) || []).filter((t) => now - t < 6e4);
+  if (tries.size > 500) tries.clear();
+  tries.set(ip, [...mine, now]);
+  return mine.length >= 60;
+};
+
+// Keeps only what a booking can have, or gives back nothing if the dates don't work.
+const tidy = (b) => {
+  if (!T.fits(b?.from, b?.to)) return null;
+  const trip = {
+    name: B.name(b.name || "").trim(), cats: T.line(b.cats, 80), note: T.lines(b.note, 600),
+    from: b.from, to: b.to, every: b.every === 2 ? 2 : 1, each: b.each === 2 ? 2 : 1, plan: {},
+  };
+  for (const [date, normal] of T.days(trip)) {
+    const n = b.plan?.[date];
+    if (Number.isInteger(n) && n >= 0 && n <= T.MOST && n !== normal) trip.plan[date] = n;
+  }
+  return T.total(trip) ? trip : null;
+};
+
+// Two people can press buttons at the same moment, and storage can fail without saying so.
+// So a save only counts once it has been read back. If something else is there, it's done again on top of that.
+const change = async (id, edit) => {
+  for (let i = 0; i < 8; i++) {
+    const now = await box().getWithMetadata(id, { type: "json" });
+    if (!now) return json(404, { error: "gone" });
+    const next = edit(now.data);
+    if (!next) return json(400, { error: "wrong" });
+    if (JSON.stringify(next) === JSON.stringify(now.data)) return json(200, next);
+    await box().setJSON(id, next, now.etag ? { onlyIfMatch: now.etag } : {});
+  }
+  return json(409, { error: "busy" });
+};
+
+const look = async (req, context) => {
+  if (tooMany(context?.ip)) return json(429, { error: "slow down" });
+  const raw = await req.text(), { id } = raw.length < 100 ? JSON.parse(raw) : {};
+  const b = CODE.test(id) ? await box().get(id, { type: "json" }) : null;
+  if (!b) return json(404, { error: "gone" });
+  const { name, cats, note, every } = b;
+  return json(200, { name, cats, note, every, days: T.marked(b), paid: !!b.paid });
+};
+
+const act = async (req) => {
+  const raw = await req.text();
+  if (raw.length > 2e4) return json(400, { error: "wrong" });
+  const { do: what, id, booking, date, slot, on } = JSON.parse(raw);
+  if (what === "save" && !id) {
+    const trip = tidy(booking);
+    if (!trip) return json(400, { error: "wrong" });
+    const code = Array.from(randomBytes(16), (n) => (n % 32).toString(32)).join("");
+    const made = { id: code, ...trip, done: {}, paid: "", made: new Date().toISOString() };
+    await box().setJSON(code, made);
+    return json(200, made);
+  }
+  if (!CODE.test(id)) return json(404, { error: "gone" });
+  if (what === "save") return change(id, (b) => { const trip = tidy(booking); return trip && { ...b, ...trip }; });
+  if (what === "visited") {
+    return change(id, (b) => {
+      const today = T.today(), day = T.marked(b).find(([d]) => d === date);
+      if (!day || !Number.isInteger(slot) || slot < 0 || slot >= day[1] || date > today) return null;
+      const marks = [...day[2]];
+      // A visit marked on another day has no time, because nobody pressed the button when it happened.
+      marks[slot] = !on ? 0 : marks[slot] || (date === today ? new Date().toISOString() : 1);
+      return { ...b, done: { ...b.done, [date]: marks } };
+    });
+  }
+  if (what === "paid") return change(id, (b) => ({ ...b, paid: on ? b.paid || T.today() : "" }));
+  if (what === "delete") { await box().delete(id); return json(200, { id }); }
+  return json(400, { error: "wrong" });
+};
+
+export default async (req, context) => {
+  try {
+    if (new URL(req.url).pathname.endsWith("/booking")) return req.method === "POST" ? await look(req, context) : json(405, { error: "wrong" });
+    if (!(await allowed(req))) return json(401, { error: "locked" });
+    if (req.method === "POST") return await act(req);
+    const { blobs } = await box().list();
+    return json(200, (await Promise.all(blobs.map(({ key }) => box().get(key, { type: "json" })))).filter(Boolean));
+  } catch (e) {
+    if (e instanceof SyntaxError) return json(400, { error: "wrong" });
+    console.error("bookings:", e.message); // never the booking itself
+    return json(500, { error: "broken" });
+  }
+};
+
+export const config = { path: ["/api/bookings", "/api/booking"], method: ["GET", "POST"] };

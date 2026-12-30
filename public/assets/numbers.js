@@ -81,5 +81,32 @@
       return long >= 1 && long <= 366 ? { visits: Number(m[1]), from, to, every: 1, each: Number(m[4]), name: who, tip: Number(m[5] || 0) } : null;
     },
   };
-  globalThis.CMNumbers = { year, years, booking };
+
+  /* Bookings made in Admin, which a client follows on /visits. Every day is a day in the Highlands, wherever the client is. */
+  const HERE = "America/Los_Angeles";
+  const trips = {
+    MOST: 3, // visits in one day
+    LONGEST: 92, // days in one booking
+    today: (now = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: HERE }).format(now),
+    say: (date, how = { weekday: "long", month: "long", day: "numeric" }) => new Intl.DateTimeFormat("en-US", { timeZone: "UTC", ...how }).format(Date.parse(`${date}T00:00:00Z`)),
+    time: (iso) => new Intl.DateTimeFormat("en-US", { timeZone: HERE, hour: "numeric", minute: "2-digit" }).format(new Date(iso)).replace(/\s/g, "\u00a0"), // "8:10 AM" stays on one line
+    until: (date, now = trips.today()) => dayNumber(date) - dayNumber(now),
+    line: (text, max) => String(text ?? "").replace(/\s+/g, " ").trim().slice(0, max),
+    lines: (text, max) => String(text ?? "").replace(/\r/g, "").replace(/\n{3,}/g, "\n\n").trim().slice(0, max),
+    fits: (from, to) => booking.fits(from) && booking.fits(to) && days(from, to) >= 1 && days(from, to) <= trips.LONGEST,
+    // Each day the dates cover and how many visits it gets. "plan" has the days that were changed by hand.
+    days: (b) => Array.from({ length: days(b.from, b.to, b.every) }, (_, n) => {
+      const date = dayAfter(b.from, n * b.every);
+      return [date, b.plan?.[date] ?? b.each];
+    }),
+    // The same days without the empty ones, plus what's been done: 0 is not yet, 1 is visited, and a time is when.
+    marked: (b) => trips.days(b).filter(([, n]) => n).map(([date, n]) => [date, n, Array.from({ length: n }, (_, i) => b.done?.[date]?.[i] || 0)]),
+    total: (b) => trips.days(b).reduce((sum, [, n]) => sum + n, 0),
+    // The dates in words. A day that was taken out turns "Jan 3, 5 and 7" back into "Jan 3 to 7".
+    dates: (marked, every) => {
+      const [from, to] = [marked[0][0], marked.at(-1)[0]];
+      return dates(from, to, days(from, to, every) === marked.length ? every : 1);
+    },
+  };
+  globalThis.CMNumbers = { year, years, booking, trips };
 })();

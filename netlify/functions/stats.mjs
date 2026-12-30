@@ -1,20 +1,12 @@
 // Adds up the visits for the Admin tab. Only answers to a GitHub key that can write to the site's repo.
 import { getStore } from "@netlify/blobs";
-import repo from "../../public/assets/repo.mjs";
+import allowed from "../allowed.mjs";
 
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const dayOf = (ms) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(ms);
 
-const allowed = async (key) => {
-  if (!key) return false;
-  const res = await fetch(`https://api.github.com/repos/${repo.owner}/${repo.name}`, {
-    headers: { authorization: `Bearer ${key}`, accept: "application/vnd.github+json", "user-agent": "site-editor" },
-  });
-  return res.ok && (await res.json()).permissions?.push === true;
-};
-
 export default async (req) => {
-  if (!(await allowed((req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "")))) return json(401, { error: "locked" });
+  if (!(await allowed(req))) return json(401, { error: "locked" });
 
   const span = [7, 30, 90].includes(Number(new URL(req.url).searchParams.get("days"))) ? Number(new URL(req.url).searchParams.get("days")) : 30;
   // Step back from noon so a daylight saving change can't skip or repeat a day.

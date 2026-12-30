@@ -418,16 +418,28 @@
   };
 
   /* ---------- Pay page: the total follows the number of visits, and Venmo opens with it filled in ---------- */
-  let followLink = null;
+  let followLink = null, wake = null;
+  addEventListener("pageshow", (e) => { if (e.persisted) wake?.(); }); // back from Stripe with the Back button
   addEventListener("hashchange", () => followLink?.());
   const setupPay = () => {
     const pay = $("[data-pay]");
     followLink = null;
     if (!pay) return;
+    // Stripe sends people back here: /pay?paid when it's done, /pay?back if they changed their mind.
+    const kept = "cm-pay";
+    if (location.search === "?paid") {
+      sessionStorage.removeItem(kept);
+      $("#main h1").textContent = "Thank You!";
+      $(".band .lede").textContent = "Your payment has been sent.";
+      pay.closest(".section").hidden = true;
+      return;
+    }
+    if (location.search === "?back") history.replaceState(history.state, "", `/pay${sessionStorage.getItem(kept) || ""}`);
     const { venmo } = pay.dataset, price = Math.round(pay.dataset.price * 100); // in cents, so every total is exact
-    const box = $("[data-visits]", pay), go = $("[data-pay-link]", pay), scan = $("[data-scan]", pay), hold = $(".tag-hold", pay), total = $("[data-total]", pay), tipLine = $("[data-tip-line]", pay);
+    const box = $("[data-visits]", pay), go = $("[data-pay-link]", pay), card = $("[data-pay-card]", pay), oops = $("[data-oops]", pay), scan = $("[data-scan]", pay), hold = $(".tag-hold", pay), total = $("[data-total]", pay), tipLine = $("[data-tip-line]", pay);
     const tips = $$("[name=tip]", pay), own = $("[data-own]", pay), ownBox = own && $("input", own);
     const [bookedPart, choosePart, unbooked] = ["[data-booked]", "[data-choose]", "[data-unbooked]"].map((q) => $(q));
+    let order = null, spot = ""; // what the card button sends, and the address that brings this same choice back
     let most = 99, trip = null, visits = 1, each = 0, typed = 0, drawn = false; // a tip button is an amount for each visit, a custom tip is just what was typed
     const amount = (cents) => (cents / 100).toFixed(cents % 100 ? 2 : 0);
     const draw = () => {
@@ -438,11 +450,14 @@
       tipLine.textContent = `+ $${tip} tip`;
       tipLine.hidden = !tip;
       $$("[data-each]", pay).forEach((el) => { el.textContent = `$${el.dataset.each * visits}`; });
-      go.textContent = `Pay $${amount(sum)} with Venmo`;
+      order = { visits, tip };
+      spot = `#${trip ? CMNumbers.booking.write(trip) : visits}${tip ? `t${tip}` : ""}`;
+      if (go) $("[data-pay-words]", go).textContent = `Pay $${amount(sum)} with Venmo`;
+      if (card) $("[data-card-words]", card).textContent = `Pay $${amount(sum)} by card`;
       // "Private" keeps it out of Venmo's public feed, so nobody can see that a house is empty.
       if (venmo) go.href = `https://venmo.com/${venmo}?${new URLSearchParams({ txn: "pay", amount: (sum / 100).toFixed(2), note: `Cat sitting, ${words}${tip ? ` plus $${tip} tip` : ""}`, audience: "private" })}`;
       $$("[data-step]", pay).forEach((b) => { b.disabled = Number(b.dataset.step) < 0 ? visits === 1 : visits === most; });
-      const code = globalThis.CMQR?.(`https://catsmeowhighlands.com/pay#${trip ? CMNumbers.booking.write(trip) : visits}${tip ? `t${tip}` : ""}`);
+      const code = globalThis.CMQR?.(`https://catsmeowhighlands.com/pay${spot}`);
       if (code) {
         $("svg", scan).setAttribute("viewBox", `0 0 ${code.size} ${code.size}`);
         $("path", scan).setAttribute("d", code.path);
@@ -451,6 +466,21 @@
       if (drawn) Play.swingIn(hold);
       drawn = true;
     };
+    const rest = () => card?.removeAttribute("aria-busy");
+    card?.addEventListener("click", async () => {
+      if (isPreview || card.getAttribute("aria-busy")) return;
+      card.setAttribute("aria-busy", "true");
+      oops.hidden = true;
+      try {
+        const res = await fetch("/api/checkout", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(order), signal: AbortSignal.timeout(15000) });
+        const { url } = res.ok ? await res.json() : {};
+        if (!url?.startsWith("https://")) throw new Error(`checkout ${res.status}`);
+        sessionStorage.setItem(kept, spot); // only in this tab, so the Back button finds the same dates and tip
+        location.href = url;
+      } catch { rest(); oops.hidden = false; }
+    });
+    wake = rest;
+
     const within = (n) => Math.min(most, Math.max(1, n));
     const setVisits = (n, typing) => {
       const next = within(n);

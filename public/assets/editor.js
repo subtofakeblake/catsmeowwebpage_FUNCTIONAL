@@ -172,6 +172,7 @@ const withAges = (c) => { for (const p of c.numbers.people) p.age = liveAge(p.na
 const tidy = (c) => { c.reviews.dates ||= {}; c.pay = { ...clone(R.PAY), ...c.pay }; return withAges(c); }; // older versions don't have these yet
 
 const loadSite = async () => {
+  checkStripe();
   ages = await fetch("/api/ages", { cache: "no-store" }).then((r) => r.json()).catch(() => ({}));
   headSha = await head();
   base = await contentAt(headSha);
@@ -260,7 +261,8 @@ const PANELS = [
     TAB("contact"),
   ] },
   { id: "pay", label: "Pay", note: "This page isn't in the menu. Once you've agreed on dates, make someone a link in Admin, under Payment link.", groups: [
-    { title: "Where the money goes", fields: [{ type: "venmo", path: "pay.venmo", label: "Venmo business name" }] },
+    { title: "Venmo", fields: [{ type: "venmo", path: "pay.venmo", label: "Venmo business name" }] },
+    { title: "Cards, Apple Pay and Google Pay", fields: [{ type: "select", path: "pay.cards", label: "Card button (Stripe)", options: [["", "Off"], ["on", "On"]] }] },
     { title: "Tips", fields: [text("pay.tips", "Tip choices", "Whole dollars for 1 visit, up to 4 amounts, with commas between them. They go up with each visit, so $2 becomes $6 for 3 visits. Leave it empty for no tips. Keep Tipping off in Venmo's own settings, or people get asked twice.")] },
     { title: "Top of the page", fields: [text("pay.heading", "Headline"), area("pay.intro", "Intro")] },
     { title: "Note at the bottom", fields: [text("pay.note.title", "Title"), rich("pay.note.text", "Details")] },
@@ -285,6 +287,15 @@ const panelDirty = (p) => (prefixes[p.id] || [p.id]).some((k) => {
 const changes = () => {
   return PANELS.filter(panelDirty).map((p) => p.label);
 };
+/* Asks the site whether the private STRIPE_KEY setting is there. Only a yes or no comes back, never the key. */
+let stripe = null;
+const checkStripe = async () => {
+  try {
+    const res = await fetch("/api/checkout", { cache: "no-store" });
+    stripe = res.ok ? await res.json() : { unknown: true };
+  } catch { stripe = { unknown: true }; }
+  if (view === "edit" && panel === "pay") ui.form.querySelector('[data-path="pay.cards"]')?.refreshHint?.();
+};
 const NO_PRICE = "The Pay page gets its price from Pricing, so one of your prices has to say something like $15 per visit.";
 const problems = () => {
   const out = [];
@@ -298,6 +309,8 @@ const problems = () => {
   if (!/^https:\/\//.test(content.site.formEndpoint)) out.push("Contact: the Formspree address has to start with https://");
   if (content.pay.venmo.trim() && !R.venmoName(content.pay.venmo)) out.push("Pay: that doesn't look like a Venmo name.");
   else if (content.pay.venmo.trim() && !R.visitPrice(content)) out.push(`Pay: ${NO_PRICE}`);
+  if (content.pay.cards === "on" && stripe && !stripe.unknown && !stripe.ready) out.push("Pay: the card button needs your Stripe key in Netlify first. Turn it off, or add the key.");
+  if (content.pay.cards === "on" && !content.pay.venmo.trim() && !R.visitPrice(content)) out.push(`Pay: ${NO_PRICE}`);
   if (!R.tipChoices(content.pay.tips).ok) out.push("Pay: tip choices should be up to 4 whole dollar amounts with commas, like 2, 5, 10.");
   for (const p of PANELS) if (content[p.id] && (!content[p.id].heading?.trim() || !content[p.id].tab?.trim())) out.push(`${p.label}: the headline and tab title can't be empty.`);
   return [...new Set(out)];
@@ -417,10 +430,16 @@ function field(f, path) {
       hint.append("The parts in { } fill themselves in. Shows as: ", h("b", {}, shown));
     } else if (f.type === "venmo") {
       const name = R.venmoName(v), price = R.visitPrice(content);
-      if (!v.trim()) hint.append("The page stays off until this is filled in. Use the name on your parent's Venmo business profile, like @The-Cats-Meow. Venmo doesn't let teen accounts get paid for services.");
+      if (!v.trim()) hint.append("Leave this empty for no Venmo button. Use the name on your parent's Venmo business profile, like @The-Cats-Meow. Venmo doesn't let teen accounts get paid for services.");
       else if (!name) hint.append("That doesn't look like a Venmo name. It starts with an @ on the business profile.");
       else if (!price) hint.append(NO_PRICE);
       else hint.append("Payments go to ", h("a", { href: `https://account.venmo.com/u/${name}`, target: "_blank", rel: "noopener" }, `@${name}`), `, $${price} a visit. Open it and check that it's the right one. Your page is `, h("b", {}, "catsmeowhighlands.com/pay"), ", or add #3 to the end to start at 3 visits.");
+    } else if (path === "pay.cards") {
+      if (!stripe) hint.append("Checking Stripe");
+      else if (stripe.unknown) hint.append("Couldn't check whether Stripe is connected. Reload the editor to try again.");
+      else if (!stripe.ready) hint.append("Stripe isn't connected yet. In Netlify, add your Stripe key as ", h("b", {}, "STRIPE_KEY"), ", then deploy the site again and reload this page. Never paste the key here.");
+      else if (stripe.test) hint.append(h("b", {}, "Stripe is connected with a test key."), " Nobody can really pay by card until you swap it for the live one.");
+      else hint.append(h("b", {}, "Stripe is connected."), " It keeps 2.9% + 30¢ of each card payment.");
     } else if (f.hint) hint.append(f.hint);
     hint.hidden = !hint.childNodes.length;
   };
@@ -843,7 +862,7 @@ const lineChart = (list, id) => {
 // The dates only ever live in the link itself. Nothing here is saved or published.
 let trip = null; // visits is 0 until someone types their own number
 const drawPayLink = () => {
-  const venmo = R.venmoName(base.pay.venmo), price = R.visitPrice(base), B = N.booking;
+  const ways = R.venmoName(base.pay.venmo) || base.pay.cards === "on", price = R.visitPrice(base), B = N.booking;
   const out = h("section", { class: "panel paylink", "aria-live": "polite" }), hint = h("p", { class: "hint" });
   const visits = h("input", { type: "text", id: "trip-visits", inputmode: "numeric", autocomplete: "off", placeholder: "0", oninput: () => {
     visits.value = visits.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, 3);
@@ -869,8 +888,8 @@ const drawPayLink = () => {
     hint.replaceChildren(...(!normal ? ["Fills in from the dates. You can change it."]
       : total === normal ? [`${sum}. Change it if they owe a different number.`]
       : [`${sum} is normally ${normal}. `, h("button", { type: "button", class: "as-link", onclick: () => { trip.visits = 0; visits.value = ""; show(); } }, `Use ${normal}`)]));
-    if (!venmo || !price) {
-      return out.replaceChildren(h("h2", {}, "Your Pay page is off"), h("p", { class: "hint" }, venmo ? NO_PRICE : "Add a Venmo name and publish it first, or these links won't let anyone pay."),
+    if (!ways || !price) {
+      return out.replaceChildren(h("h2", {}, "Your Pay page is off"), h("p", { class: "hint" }, ways ? NO_PRICE : "Add a Venmo name or turn on cards and publish it first, or these links won't let anyone pay."),
         h("button", { type: "button", class: "btn btn-line", onclick: () => { view = "edit"; drawView(); openPanel("pay"); } }, "Open Pay settings"));
     }
     const wrong = !trip.from || !trip.to ? "Pick the first and last day to get a link." : !(long > 0) ? "The last day is before the first day." : long > 366 || total > 999 ? "That's too long for one link. Split it into two." : "";

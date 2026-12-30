@@ -306,6 +306,15 @@ strong { font-weight: 650; }
 .tip-own input:focus { outline: none; }
 .pay-form .btn { min-height: 62px; padding-inline: 34px; font-size: 1.12rem; }
 .pay-small { margin-top: -10px; color: var(--ink-3); font-size: .95rem; }
+.pay-ways { display: grid; gap: 12px; width: min(100%, 430px); }
+.pay-ways .pay-small { margin-top: 0; }
+.venmo { flex: none; width: 30px; height: 30px; margin-left: -8px; border-radius: 9px; background: #008cff; fill: #fff; }
+.pay-form .pay-card { flex-direction: column; gap: 14px; padding: 18px 14px 16px; border-radius: 31px; background: #fff; }
+.pay-marks { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.pay-marks svg { display: block; width: 45px; height: 28px; border: 1px solid var(--line-2); border-radius: 6px; background: #fff; }
+.pay-by { display: flex; align-items: center; gap: 10px; text-align: left; }
+.stripe { flex: none; width: 28px; height: 28px; border-radius: 8px; background: #635bff; fill: #fff; }
+.pay-oops { padding: 12px 16px; border-radius: 16px; background: var(--yellow); font-weight: 600; }
 .pay-scan { display: flex; align-items: center; gap: 14px; width: min(100%, 430px); margin-top: 8px; padding-top: 26px; border-top: 1px solid var(--line); color: var(--ink-2); }
 .pay-scan svg { flex: none; width: 144px; height: 144px; margin-left: -14px; background: #fff; fill: var(--ink); shape-rendering: crispEdges; }
 .pay-scan b { display: block; color: var(--ink); font-weight: 600; }

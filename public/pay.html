@@ -102,8 +102,10 @@
             <div class="tip-row"><label><input type="radio" name="tip" value="" autocomplete="off" checked><span>No tip</span></label><label><input type="radio" name="tip" value="own" autocomplete="off"><span>Custom</span></label></div>
             <label class="tip-own" data-own hidden>Tip amount<span>$<input inputmode="numeric" autocomplete="off" placeholder="0"></span></label>
           </fieldset>
-          <a class="btn btn-dark" data-pay-link href="https://venmo.com/snackstop">Pay with Venmo</a>
-          <p class="pay-small">You'll finish paying in Venmo.</p>
+          <div class="pay-ways">
+            <a class="btn btn-dark" data-pay-link href="https://venmo.com/snackstop"><svg class="venmo" viewBox="-2.05 8.35 7.5 7.5" aria-hidden="true"><path d="M2.543 10.009c.089.186.146.412.146.743 0 .606-.429 1.494-.777 2.06l-.373-2.989L0 9.969l.705 4.2h1.757c.77-1.01 1.718-2.448 1.718-3.554 0-.347-.073-.622-.235-.889l-1.402.283Z"/></svg><span data-pay-words>Pay with Venmo</span></a>
+            <p class="pay-small">You'll finish paying in Venmo.</p>
+          </div>
           <div class="pay-scan" data-scan hidden><svg role="img" aria-label="Code to scan with your phone"><path/></svg><p><b>On a computer?</b>Scan this with your phone to pay.</p></div>
         </div>
       </div>

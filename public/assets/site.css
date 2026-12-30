@@ -275,6 +275,8 @@ strong { font-weight: 650; }
 .pay-form { display: grid; justify-items: start; gap: 22px; padding-top: 96px; }
 .pay-form h2 { font-size: clamp(1.9rem, 2.8vw, 2.5rem); }
 .pay-part { display: grid; justify-items: start; gap: 22px; width: 100%; }
+.pay-lost { width: min(100%, 430px); padding: 14px 18px; border-radius: 18px; background: #fbe9e7; color: var(--danger); font-weight: 600; line-height: 1.45; }
+.pay-lost a { text-decoration: underline; }
 .booked { width: min(100%, 430px); margin: 0; border-top: 1px solid var(--line); }
 .booked div { display: flex; justify-content: space-between; gap: 20px; padding: 13px 0; border-bottom: 1px solid var(--line); }
 .booked dt { color: var(--ink-2); }

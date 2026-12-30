@@ -328,7 +328,7 @@ const slide = (box) => {
 };
 const buildApp = () => {
   document.title = "Site editor: The Cat's Meow";
-  trip = { name: "", from: "", to: "", each: 1, visits: 0 };
+  trip = { name: "", from: "", to: "", every: 1, each: 1, visits: 0 };
   ui = {};
   ui.tabs = h("div", { class: "tabs", role: "tablist", "aria-label": "Editor sections" }, h("i"),
     ...[["edit", "Site editor"], ["admin", "Admin"]].map(([id, label]) => h("button", { type: "button", role: "tab", "data-view": id, onclick: () => { view = id; drawView(); } }, label)));
@@ -883,14 +883,21 @@ const drawPayLink = () => {
     show();
   } }));
   const first = day("from", "First day"), lastBox = day("to", "Last day"), last = lastBox.querySelector("input");
-  const each = h("div", { class: "tabs", role: "tablist", "aria-label": "Visits each day" }, h("i"), [1, 2].map((n) => h("button", { type: "button", role: "tab", "aria-selected": String(trip.each === n), onclick: () => {
-    trip.each = n;
-    each.querySelectorAll("button").forEach((b, i) => b.setAttribute("aria-selected", String(i + 1 === n)));
-    slide(each);
-    show();
-  } }, `${n} a day`)));
+  const pair = (k, label, words) => {
+    const tabs = h("div", { class: "tabs", role: "tablist", "aria-label": label }, h("i"), words.map((text, i) => h("button", { type: "button", role: "tab", "aria-selected": String(trip[k] === i + 1), onclick: () => {
+      trip[k] = i + 1;
+      tabs.querySelectorAll("button").forEach((b, n) => b.setAttribute("aria-selected", String(n === i)));
+      slide(tabs);
+      show();
+    } }, text)));
+    return tabs;
+  };
+  const every = pair("every", "How often", ["Every day", "Every other day"]), each = pair("each", "Visits each day", ["1 a day", "2 a day"]), off = h("p", { class: "hint" });
   const show = () => {
-    const long = trip.from && trip.to ? B.days(trip.from, trip.to) : 0, normal = long > 0 ? long * trip.each : 0, total = trip.visits || normal;
+    const range = trip.from && trip.to ? B.days(trip.from, trip.to) : 0, long = range > 0 ? B.days(trip.from, trip.to, trip.every) : 0, normal = long > 0 ? long * trip.each : 0, total = trip.visits || normal;
+    const end = long && B.lastVisit(trip.from, trip.to, trip.every), short = (d) => B.dates(d, d).split(",")[0];
+    off.hidden = !long || end === trip.to;
+    off.textContent = off.hidden ? "" : `The last visit is ${short(end)}, because ${short(trip.to)} is a day off.`;
     if (document.activeElement !== visits || !trip.visits) visits.value = total || "";
     const sum = `${long} day${long === 1 ? "" : "s"} with ${trip.each} a day`;
     hint.replaceChildren(...(!normal ? ["Fills in from the dates. You can change it."]
@@ -900,13 +907,13 @@ const drawPayLink = () => {
       return out.replaceChildren(h("h2", {}, "Your Pay page is off"), h("p", { class: "hint" }, ways ? NO_PRICE : "Add a Venmo name or turn on cards and publish it first, or these links won't let anyone pay."),
         h("button", { type: "button", class: "btn btn-line", onclick: () => { view = "edit"; drawView(); openPanel("pay"); } }, "Open Pay settings"));
     }
-    const wrong = !trip.from || !trip.to ? "Pick the first and last day to get a link." : !(long > 0) ? "The last day is before the first day." : long > 366 || total > 999 ? "That's too long for one link. Split it into two." : "";
+    const wrong = !trip.from || !trip.to ? "Pick the first and last day to get a link." : !B.fits(trip.from) || !B.fits(trip.to) ? "Check the year." : !(long > 0) ? "The last day is before the first day." : range > 366 || total > 999 ? "That's too long for one link. Split it into two." : "";
     if (wrong) return out.replaceChildren(h("p", { class: "hint" }, wrong));
     const tail = `pay#${B.write({ ...trip, visits: total })}`, cost = total * price;
     const address = `https://catsmeowhighlands.com/${tail}`;
     out.replaceChildren(...[
       h("h2", {}, `$${Number.isInteger(cost) ? cost : cost.toFixed(2)} for ${total} visit${total === 1 ? "" : "s"}`),
-      h("p", { class: "hint" }, `${trip.name.trim() ? `For ${trip.name.trim()}. ` : ""}${B.dates(trip.from, trip.to)}, ${trip.each} visit${trip.each === 1 ? "" : "s"} a day. They can add a tip.`),
+      h("p", { class: "hint" }, `${trip.name.trim() ? `For ${trip.name.trim()}. ` : ""}${B.dates(trip.from, trip.to, trip.every)}, ${trip.each} visit${trip.each === 1 ? "" : "s"} a day. They can add a tip.`),
       trying && h("p", { class: "hint" }, h("b", {}, "The card button is in test mode."), " They can only really pay with Venmo. Turn it off in Pay settings before you send this."),
       h("p", { class: "paylink-url" }, address),
       h("div", { class: "paylink-do" },
@@ -914,16 +921,18 @@ const drawPayLink = () => {
           try { await navigator.clipboard.writeText(address); toast("Link copied"); } catch { toast("Your browser blocked copying. Click the link above and copy it."); }
         } }, "Copy link"),
         h("a", { class: "btn btn-line", href: `/${tail}`, target: "_blank", rel: "noopener" }, "See what they see")),
-      h("p", { class: "hint" }, `Only send it to them, because it shows ${trip.name.trim() ? "their name and " : ""}the days they're away. It isn't saved here.`)].filter(Boolean));
+      h("p", { class: "hint" }, `Only send it to them. The link hides their ${trip.name.trim() ? "name and dates" : "dates"}, but anyone who opens it can see them. Nothing is saved here.`)].filter(Boolean));
   };
   ui.main.replaceChildren(adminHead("Payment link"), h("p", { class: "lead" }, "Put in someone's name and dates and send them the link. They see the dates, the visits and what they owe."),
     h("div", { class: "paylink-cols" },
       h("section", { class: "panel" },
         h("div", { class: "f" }, h("label", { for: "trip-name" }, "Client's name"), who, h("p", { class: "hint" }, "They see this above their dates. You can leave it empty.")),
         h("div", { class: "paylink-days" }, first, lastBox),
+        h("div", { class: "f" }, h("span", { class: "f-label" }, "How often"), every, off),
         h("div", { class: "f" }, h("span", { class: "f-label" }, "Visits each day"), each),
         h("div", { class: "f" }, h("label", { for: "trip-visits" }, "Visits they owe"), visits, hint)),
       out));
+  slide(every);
   slide(each);
   show();
 };

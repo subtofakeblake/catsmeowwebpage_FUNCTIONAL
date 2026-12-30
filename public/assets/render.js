@@ -47,7 +47,7 @@
   const ICONS = {
     arrow: svg('<path d="M5 12h14M13 6l6 6-6 6"/>', "i arrow"),
     pin: svg('<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>'),
-    cat: svg('<path d="M4.5 12V4.2l4.3 2.9a10.6 10.6 0 0 1 6.4 0l4.3-2.9V12a7.5 7.5 0 0 1-15 0z"/><path d="M9.2 11.6v.6M14.8 11.6v.6M10.6 15.4c.6.7 1.4.4 1.4-.4 0 .8.8 1.1 1.4.4"/>'),
+    cat: svg('<path d="M5.300 9.900 5.700 3.300 9.900 6.300a10.500 10.500 0 0 1 4.200 0L18.300 3.300l.4 6.600c.7 1.100 1 2.200 1 3.400 0 4-3.300 6.900-7.700 6.900s-7.700-2.900-7.700-6.900c0-1.200.3-2.300 1-3.400z"/><path d="M9 11.900v.6M15 11.900v.6M11.500 15.300h1l-.5.500z"/><path stroke-width="1.400" d="M.9 12.300l2 .4M1 16.400l2.100-.7M23.100 12.300l-2 .4M23 16.400l-2.100-.7"/>'),
     house: svg('<path d="M4 11l8-7 8 7v8a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19z"/><path d="M9.5 20.5V14h5v6.5"/>'),
     clipboard: svg('<path d="M8.500 4.500H7a2 2 0 0 0-2 2V19a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6.500a2 2 0 0 0-2-2h-1.500"/><rect x="8.500" y="2.800" width="7" height="3.600" rx="1.200"/><path fill="none" d="M8.800 13.700l2.300 2.300 4.200-4.700"/>'),
     dollar: svg('<circle cx="12" cy="12" r="10.5" stroke="none"/><path fill="none" d="M12 2.800v18.400M16.600 7.600C16 6 14.300 5.200 12 5.200c-2.700 0-4.600 1.200-4.600 3.300 0 4.700 9.500 2.300 9.500 7 0 2.200-2 3.500-4.900 3.500-2.600 0-4.400-1-5-2.700"/>'),
@@ -318,6 +318,7 @@
         <span class="strap" aria-hidden="true"></span>
         <div class="plan"><div class="tag-hold" data-reveal><div class="tag" data-tag><span class="tag-ring" aria-hidden="true"></span><p class="tag-disc" role="status"><b data-total>$${price}</b><span data-count>1 visit</span><span data-tip-line hidden></span></p></div></div></div>
         <div class="pay-form" data-reveal>
+          <p class="pay-lost" data-lost role="alert" hidden>This payment link didn't work. <a href="/contact">Contact us</a> and we'll send you a new one.</p>
           <div class="pay-part" data-booked hidden>
             <h2>Your visits</h2>
             <dl class="booked"><div data-for hidden><dt>For</dt><dd data-client></dd></div><div><dt data-date-word>Dates</dt><dd data-dates></dd></div><div><dt>Each day</dt><dd data-per-day></dd></div><div><dt>Visits</dt><dd><span data-in-all></span> at $${price} each</dd></div></dl>

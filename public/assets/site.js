@@ -457,8 +457,8 @@
       // "Private" keeps it out of Venmo's public feed, so nobody can see that a house is empty.
       if (venmo) go.href = `https://venmo.com/${venmo}?${new URLSearchParams({ txn: "pay", amount: (sum / 100).toFixed(2), note: `Cat sitting, ${words}${tip ? ` plus $${tip} tip` : ""}`, audience: "private" })}`;
       $$("[data-step]", pay).forEach((b) => { b.disabled = Number(b.dataset.step) < 0 ? visits === 1 : visits === most; });
-      const scanned = `https://catsmeowhighlands.com/pay${spot}`;
-      const code = globalThis.CMQR?.(scanned) || globalThis.CMQR?.(scanned.split("~")[0]); // a long name doesn't fit in the scan code
+      const codeFor = (hash) => globalThis.CMQR?.(`https://catsmeowhighlands.com/pay${hash}`);
+      const code = codeFor(spot) || (trip && codeFor(`#${CMNumbers.booking.write({ ...trip, name: "" }, tip)}`)); // a long name doesn't fit in the scan code
       if (code) {
         $("svg", scan).setAttribute("viewBox", `0 0 ${code.size} ${code.size}`);
         $("path", scan).setAttribute("d", code.path);
@@ -525,11 +525,13 @@
     ownBox?.addEventListener("blur", () => { ownBox.value = typed || ""; });
 
     // catsmeowhighlands.com/pay#3 starts at 3 visits. The scan code adds the whole tip: #3t15 is $15.
-    // Links made in Admin have the dates too (see numbers.js), and then the number of visits is already set.
+    // Links made in Admin are a code with the dates too (see numbers.js), and then the number of visits is already set.
     const follow = () => {
-      const [, n, extra] = location.hash.match(/^#(\d+)(?:-[\d-]+)?(?:t(\d{1,5}))?/) || [];
-      if (!n) return false;
-      trip = CMNumbers.booking.read(location.hash);
+      const { hash } = location, simple = hash.match(/^#(\d{1,3})(?:t(\d{1,5}))?$/);
+      if (!simple && (hash.length < 2 || document.getElementById(hash.slice(1)))) return false;
+      trip = simple ? null : CMNumbers.booking.read(hash);
+      const n = trip?.visits ?? Number(simple?.[1] ?? 1), tip = trip?.tip ?? Number(simple?.[2] ?? 0);
+      $("[data-lost]").hidden = !!(simple || trip);
       most = trip ? 999 : 99;
       bookedPart.hidden = !trip;
       choosePart.hidden = unbooked.hidden = !!trip;
@@ -537,19 +539,19 @@
         $("[data-for]", bookedPart).hidden = !trip.name;
         $("[data-client]", bookedPart).textContent = trip.name;
         $("[data-date-word]", bookedPart).textContent = trip.from === trip.to ? "Date" : "Dates";
-        $("[data-dates]", bookedPart).textContent = CMNumbers.booking.dates(trip.from, trip.to);
+        $("[data-dates]", bookedPart).textContent = CMNumbers.booking.dates(trip.from, trip.to, trip.every);
         $("[data-per-day]", bookedPart).textContent = `${trip.each} visit${trip.each === 1 ? "" : "s"}`;
         $("[data-in-all]", bookedPart).textContent = trip.visits;
       }
       if (own) {
-        const tip = Number(extra) || 0, pick = tips.find((t) => (tip ? t.value * within(n) === tip : !t.value)) || tips.find((t) => t.value === "own");
+        const pick = tips.find((t) => (tip ? t.value * within(n) === tip : !t.value)) || tips.find((t) => t.value === "own");
         pick.checked = true;
         own.hidden = pick.value !== "own";
         each = own.hidden ? Number(pick.value) : 0;
         typed = own.hidden ? 0 : Math.min(999, tip);
         ownBox.value = typed || "";
       }
-      setVisits(Number(n));
+      setVisits(n);
       return true;
     };
     if (!follow()) setVisits(1);

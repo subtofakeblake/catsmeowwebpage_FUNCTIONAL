@@ -196,6 +196,11 @@ th:first-child, td:first-child { text-align: left; }
 .slots li { display: flex; align-items: center; justify-content: space-between; gap: 8px 14px; min-height: 58px; padding: 8px 0; border-top: 1px solid var(--line); }
 .slots li > b { font-weight: 600; white-space: nowrap; }
 .slots small { margin-left: 8px; padding: 2px 9px; border-radius: 99px; background: var(--ink); color: #fff; font-size: .8rem; }
+.slots li > b span { display: block; color: var(--ink-3); font-size: .9rem; font-weight: 400; }
+.day-list .slots { margin-top: 0; }
+.day-list .slots select { flex: none; width: 170px; }
+.day-list { display: grid; gap: 12px; justify-items: start; width: 100%; }
+.paylink-odd ul { margin: 2px 0 0; padding: 0; list-style: none; }
 .slots li > div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .slots select { min-height: 42px; padding: 0 12px; border: 2px solid var(--line-2); border-radius: 14px; background: #fff; cursor: pointer; }
 .slots select:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 4px var(--yellow); }

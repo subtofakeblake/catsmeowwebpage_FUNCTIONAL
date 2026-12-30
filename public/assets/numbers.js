@@ -18,20 +18,28 @@
     const [y, m, day] = d.split("-").map(Number);
     return { y, m, text: `${new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short" }).format(Date.UTC(y, m - 1, 15))} ${day}`, day };
   };
+  const listed = (all) => { // Dec 22, 24 and 26, 2026
+    all = all.map(parts);
+    return [...new Set(all.map((d) => d.y))].map((y) => {
+      const said = all.filter((d) => d.y === y).map((d, n, year) => (d.m === year[n - 1]?.m ? d.day : d.text));
+      return `${[said.slice(0, -1).join(", "), said.at(-1)].filter(Boolean).join(" and ")}, ${y}`;
+    }).join(", then ");
+  };
   const dates = (from, to, every = 1) => {
     to = lastVisit(from, to, every);
     const [a, b] = [from, to].map(parts), long = days(from, to, every);
     if (from === to) return `${a.text}, ${a.y}`;
-    if (every > 1 && long <= 10) { // Dec 22, 24 and 26, 2026
-      const all = Array.from({ length: long }, (_, n) => parts(dayAfter(from, n * every)));
-      return [...new Set(all.map((d) => d.y))].map((y) => {
-        const said = all.filter((d) => d.y === y).map((d, n, year) => (d.m === year[n - 1]?.m ? d.day : d.text));
-        return `${[said.slice(0, -1).join(", "), said.at(-1)].filter(Boolean).join(" and ")}, ${y}`;
-      }).join(", then ");
-    }
+    if (every > 1 && long <= 10) return listed(Array.from({ length: long }, (_, n) => dayAfter(from, n * every)));
     const range = a.y !== b.y ? `${a.text}, ${a.y} to ${b.text}, ${b.y}` : `${a.text} to ${a.m === b.m ? b.day : b.text}, ${b.y}`;
     return every > 1 ? `${range}, every other day` : range;
   };
+  // Each day the dates cover: the date, how many visits, and "am" or "pm" when it's just a morning or an afternoon.
+  // "plan" has the days that aren't like the rest: { "2027-01-03": "pm" }, or a number of visits.
+  const schedule = (b) => Array.from({ length: days(b.from, b.to, b.every) }, (_, n) => {
+    const date = dayAfter(b.from, n * b.every), own = b.plan?.[date], half = own === "am" || own === "pm";
+    return [date, half ? 1 : own ?? b.each, half ? own : ""];
+  });
+  const KINDS = ["", "am", "pm", 0, 1, 2, 3]; // how a link writes down a day that isn't like the rest. Only add to the end.
   // Letters, numbers and simple marks only, so a link can't be made to say just anything on the Pay page.
   const name = (text) => [...String(text).normalize("NFC").replace(/[^\p{L}\p{M}\p{N} .,&'’-]/gu, "").replace(/ +/g, " ").trimStart()].slice(0, 40).join("");
   const swap = (digits, from, to) => { // the same number, written with a different set of digits
@@ -57,19 +65,35 @@
       const to = lastVisit(b.from, b.to, b.every), every = b.from === to ? 1 : b.every, bytes = [];
       let n = (((b.visits * 16384 + dayNumber(b.from) - dayNumber(START)) * 512 + days(b.from, to) - 1) * 2 + b.each - 1) * 2 + every - 1;
       while (bytes.length < 5) { bytes.unshift(n % 256); n = Math.floor(n / 256); }
+      const all = schedule({ ...b, to, every }), end = all.length - 1, odd = new Map(all.map(([, visits, half], i) => [i, half || visits]).filter(([, kind]) => kind !== b.each));
+      if (odd.size) {
+        // It's nearly always the first or the last day, so those two share one number. Any others come after it.
+        const code = (i) => KINDS.indexOf(odd.get(i) ?? ""), more = [...odd.keys()].filter((i) => i && i !== end);
+        bytes.push(code(0) * 32 + (end ? code(end) : 0) * 4 + (more.length ? 1 : 0));
+        if (more.length) bytes.push(more.length >> 8, more.length & 255, ...more.flatMap((i) => [i >> 5, (i & 31) * 8 + code(i)]));
+      }
       bytes.push(...new TextEncoder().encode(name(b.name || "").trim()));
       const key = checkFor(bytes); // catches a link that lost a piece, and mixes up the rest so two bookings never look alike
-      return swap([1, key >> 8, key & 255, ...mix(bytes, key)], 256, 36).map((d) => d.toString(36)).join("") + (tip ? `-${tip}` : "");
+      return swap([odd.size ? 2 : 1, key >> 8, key & 255, ...mix(bytes, key)], 256, 36).map((d) => d.toString(36)).join("") + (tip ? `-${tip}` : "");
     },
     read: (hash) => {
       const m = String(hash).toLowerCase().match(/^#?([a-z0-9]{11,300})(?:-(\d{1,5}))?$/);
       if (!m) return booking.readOld(hash);
-      const [one, a, b, ...rest] = swap([...m[1]].map((c) => parseInt(c, 36)), 36, 256), key = a * 256 + b, bytes = mix(rest, key);
-      if (one !== 1 || bytes.length < 5 || checkFor(bytes) !== key) return null;
-      let n = bytes.slice(0, 5).reduce((sum, byte) => sum * 256 + byte, 0);
+      const [type, a, b, ...rest] = swap([...m[1]].map((c) => parseInt(c, 36)), 36, 256), key = a * 256 + b, bytes = mix(rest, key);
+      if (!(type === 1 || type === 2) || bytes.length < 4 + type || checkFor(bytes) !== key) return null; // 2 has days that aren't like the rest
+      let n = bytes.splice(0, 5).reduce((sum, byte) => sum * 256 + byte, 0);
       const take = (size) => { const part = n % size; n = Math.floor(n / size); return part; };
       const every = take(2) + 1, each = take(2) + 1, long = take(512), from = dayAfter(START, take(16384));
-      return { visits: n, from, to: dayAfter(from, long), every, each, name: name(new TextDecoder().decode(new Uint8Array(bytes.slice(5)))).trim(), tip: Number(m[2] || 0) };
+      const trip = { visits: n, from, to: dayAfter(from, long), every, each, plan: {}, name: "", tip: Number(m[2] || 0) };
+      if (type === 2) {
+        const all = schedule(trip), put = (i, kind) => { if (all[i] && kind && kind < KINDS.length) trip.plan[all[i][0]] = KINDS[kind]; };
+        const ends = bytes.shift();
+        put(0, ends >> 5);
+        put(all.length - 1, (ends >> 2) & 7);
+        if (ends & 1) for (let left = bytes.shift() * 256 + bytes.shift(); left > 0; left--) { const [hi, lo] = bytes.splice(0, 2); put(hi * 32 + (lo >> 3), lo & 7); }
+      }
+      trip.name = name(new TextDecoder().decode(new Uint8Array(bytes))).trim();
+      return trip;
     },
     // The first links looked like 8-20270103-20270106-2t40~Sarah_Miller. Any that were sent still work.
     readOld: (hash) => {
@@ -78,7 +102,7 @@
       const [from, to] = [m[2], m[3]].map((d) => d.replace(/(....)(..)(..)/, "$1-$2-$3")), long = days(from, to);
       let who = "";
       try { who = name(decodeURIComponent(m[6] || "").replace(/_/g, " ")).trim(); } catch {}
-      return long >= 1 && long <= 366 ? { visits: Number(m[1]), from, to, every: 1, each: Number(m[4]), name: who, tip: Number(m[5] || 0) } : null;
+      return long >= 1 && long <= 366 ? { visits: Number(m[1]), from, to, every: 1, each: Number(m[4]), plan: {}, name: who, tip: Number(m[5] || 0) } : null;
     },
   };
 
@@ -94,18 +118,18 @@
     line: (text, max) => String(text ?? "").replace(/\s+/g, " ").trim().slice(0, max),
     lines: (text, max) => String(text ?? "").replace(/\r/g, "").replace(/\n{3,}/g, "\n\n").trim().slice(0, max),
     fits: (from, to) => booking.fits(from) && booking.fits(to) && days(from, to) >= 1 && days(from, to) <= trips.LONGEST,
-    // Each day the dates cover and how many visits it gets. "plan" has the days that were changed by hand.
-    days: (b) => Array.from({ length: days(b.from, b.to, b.every) }, (_, n) => {
-      const date = dayAfter(b.from, n * b.every);
-      return [date, b.plan?.[date] ?? b.each];
-    }),
+    half: { am: "morning", pm: "afternoon" },
+    days: schedule,
     // The same days without the empty ones, plus what's been done: 0 is not yet, 1 is visited, and a time is when.
-    marked: (b) => trips.days(b).filter(([, n]) => n).map(([date, n]) => [date, n, Array.from({ length: n }, (_, i) => b.done?.[date]?.[i] || 0)]),
+    marked: (b) => schedule(b).filter(([, n]) => n).map(([date, n, half]) => [date, n, Array.from({ length: n }, (_, i) => b.done?.[date]?.[i] || 0), half]),
     total: (b) => trips.days(b).reduce((sum, [, n]) => sum + n, 0),
-    // The dates in words. A day that was taken out turns "Jan 3, 5 and 7" back into "Jan 3 to 7".
-    dates: (marked, every) => {
-      const [from, to] = [marked[0][0], marked.at(-1)[0]];
-      return dates(from, to, days(from, to, every) === marked.length ? every : 1);
+    // The dates in words, leaving out days without a visit at the start and the end.
+    dates: (marked, every) => (every > 1 && marked.length <= 10 ? listed(marked.map(([date]) => date)) : dates(marked[0][0], marked.at(-1)[0], every)),
+    // The days that aren't like the rest: "Jan 3, afternoon only".
+    except: (b) => {
+      const marked = trips.marked(b), [from, to] = marked.length ? [marked[0][0], marked.at(-1)[0]] : ["", ""];
+      return schedule(b).filter(([date, n, half]) => (half || n !== b.each) && date >= from && date <= to && (n || b.every === 1 || marked.length > 10))
+        .map(([date, n, half]) => `${parts(date).text}, ${half ? `${trips.half[half]}${b.each > 1 ? " only" : ""}` : n ? `${n} visit${n === 1 ? "" : "s"}` : "no visit"}`);
     },
   };
   globalThis.CMNumbers = { year, years, booking, trips };

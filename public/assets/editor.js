@@ -328,7 +328,7 @@ const slide = (box) => {
 };
 const buildApp = () => {
   document.title = "Site editor: The Cat's Meow";
-  trip = { name: "", from: "", to: "", every: 1, each: 1, visits: 0 };
+  trip = { name: "", from: "", to: "", every: 1, each: 1, plan: {}, visits: 0 };
   bookings = form = null;
   openBooking = "";
   ui = {};
@@ -881,6 +881,38 @@ const dateFields = (to, id, after) => {
   const first = day("from", "First day"), last = day("to", "Last day");
   return { first, last, every: pair("every", "How often", ["Every day", "Every other day"]), each: pair("each", "Visits each day", ["1 a day", "2 a day"]) };
 };
+/* Every day with its own choice, for the days that aren't like the rest. Writes into "to.plan" and then calls "after". */
+const dayFields = (to, after) => {
+  const box = h("div", { class: "day-list" });
+  let open = false, ends = null;
+  const draw = () => {
+    const all = T.days(to), now = [all[0][0], all.at(-1)[0]], only = to.each > 1 ? " only" : "";
+    // The day they leave is still the day they leave when its date moves, so its choice goes along.
+    if (all.length > 1) {
+      if (ends) {
+        const moved = ends.map((date, i) => (date !== now[i] ? to.plan[date] : undefined));
+        ends.forEach((date, i) => { if (moved[i] !== undefined) delete to.plan[date]; });
+        moved.forEach((kind, i) => { if (kind !== undefined) to.plan[now[i]] ??= kind; });
+      }
+      ends = now;
+    }
+    const days = T.days(to), some = days.length > 10 && !open ? days.filter(([date]) => now.includes(date) || to.plan[date] !== undefined) : days;
+    box.replaceChildren(h("ul", { class: "slots" }, some.map(([date, n, half]) => {
+      const which = days.length > 1 && (date === now[0] ? "First day" : date === now[1] ? "Last day" : "");
+      const pick = h("select", { "aria-label": `Visits on ${shortDay(date)}`, onchange: () => {
+        const kind = T.half[pick.value] ? pick.value : Number(pick.value);
+        if (kind === to.each) delete to.plan[date]; else to.plan[date] = kind;
+        after();
+      } }, [["am", `Morning${only}`], ["pm", `Afternoon${only}`], ...Array.from({ length: T.MOST }, (_, i) => [i + 1, visitsOf(i + 1)]), [0, "No visit"]].map(([value, words]) => h("option", { value: String(value) }, words)));
+      pick.value = half || String(n);
+      return h("li", {}, h("b", {}, shortDay(date), which && h("span", {}, which)), pick);
+    })), ...(some.length < days.length ? [h("button", { type: "button", class: "as-link", onclick: () => { open = true; draw(); } }, `Show all ${days.length} days`)] : []));
+  };
+  return { box, draw };
+};
+// "2 a day" or "1 a day" is a fresh start for the days with their own number, but a morning is still a morning.
+const keepHalves = (to) => { to.plan = Object.fromEntries(Object.entries(to.plan).filter(([, kind]) => T.half[kind])); };
+const DAY_HINT = "If one day is different, change it here. You can pick just the morning or the afternoon.";
 const copyBtn = (address) => h("button", { type: "button", class: "btn btn-main", onclick: async () => {
   try { await navigator.clipboard.writeText(address); toast("Link copied"); } catch { toast("Your browser blocked copying. Click the link above and copy it."); }
 } }, "Copy link");
@@ -954,7 +986,8 @@ const showBookings = () => {
 const bookingRow = ({ b, days }) => {
   const now = T.today(), day = days.find(([d]) => d === now), wait = T.until(startOf(days)), next = days.find(([d]) => d > now);
   const left = T.total(b) - days.reduce((n, d) => n + d[2].filter(Boolean).length, 0);
-  const says = wait > 0 ? (wait === 1 ? "Starts tomorrow" : `Starts in ${wait} days`) : endOf(days) < now ? `${left ? `${visitsOf(left)} not marked. ` : ""}${b.paid ? "Paid" : "Not paid yet"}` : day ? "" : `No visit today. Next is ${shortDay(next[0])}`;
+  const part = ([, , , half]) => (half ? ` ${T.half[half]}` : "");
+  const says = wait > 0 ? (wait === 1 ? `Starts tomorrow${part(days[0])}` : `Starts in ${wait} days`) : endOf(days) < now ? `${left ? `${visitsOf(left)} not marked. ` : ""}${b.paid ? "Paid" : "Not paid yet"}` : day ? (day[3] ? `Today's visit is in the${part(day)}` : "") : `No visit today. Next is ${shortDay(next[0])}${next[3] ? `, in the${part(next)}` : ""}`;
   return h("article", { class: "row booking" },
     h("div", {}, h("h3", {}, titleOf(b)), h("p", {}, `${b.name && b.cats ? `${b.cats}. ` : ""}${T.dates(days, b.every)}`), says && h("small", {}, says)),
     h("div", { class: "booking-do" }, day && todayDo(b, day), h("button", { type: "button", class: "btn btn-line", onclick: () => { openBooking = b.id; showBookings(); ui.main.parentElement.scrollTop = 0; } }, "Open")));
@@ -978,8 +1011,8 @@ const showBooking = (b) => {
     adminHead(titleOf(b), h("button", { type: "button", class: "btn btn-line", onclick: () => editBooking(b) }, "Edit")),
     h("p", { class: "lead" }, `${b.name && b.cats ? `${b.cats}. ` : ""}${T.dates(days, b.every)}, ${visitsOf(total)}.`),
     h("div", { class: "paylink-cols" },
-      h("section", { class: "panel" }, h("h2", {}, "Visits"), h("ul", { class: "slots" }, days.map(([date, n, marks]) => h("li", { class: date === now ? "is-today" : null },
-        h("b", {}, shortDay(date), date === now && h("small", {}, "Today")), h("div", {}, marks.map((m, i) => slotBtn(date, m, i, n))))))),
+      h("section", { class: "panel" }, h("h2", {}, "Visits"), h("ul", { class: "slots" }, days.map(([date, n, marks, half]) => h("li", { class: date === now ? "is-today" : null },
+        h("b", {}, shortDay(date), date === now && h("small", {}, "Today"), half && h("span", {}, half === "am" ? "Morning" : "Afternoon")), h("div", {}, marks.map((m, i) => slotBtn(date, m, i, n))))))),
       h("div", { class: "booking-side" },
         h("section", { class: "panel paylink" }, h("h2", {}, "Their link"), h("p", { class: "paylink-url" }, link),
           h("div", { class: "paylink-do" }, copyBtn(link), h("a", { class: "btn btn-line", href: `/visits#${b.id}`, target: "_blank", rel: "noopener" }, "See what they see")),
@@ -1007,7 +1040,9 @@ const drawBookingForm = () => {
     return box;
   })(), hint && h("p", { class: "hint" }, hint));
   const out = h("section", { class: "panel paylink", "aria-live": "polite" }), price = R.visitPrice(base);
-  const { first, last, every, each } = dateFields(form, "book", (k) => { if (k === "each") form.plan = {}; show(); }), off = h("p", { class: "hint" });
+  const { first, last, every, each } = dateFields(form, "book", (k) => { if (k === "each") keepHalves(form); show(); }), off = h("p", { class: "hint" });
+  const list = dayFields(form, () => { head.replaceWith(head = total()); save.disabled = !T.total(form); });
+  let head;
   const save = h("button", { type: "button", class: "btn btn-main", onclick: () => {
     const isNew = !form.id;
     send(save, { do: "save", id: form.id, booking: form }, (b) => { form = null; openBooking = b.id; toast(isNew ? "Link made. Copy it and send it to them." : "Changes saved. Their link stays the same."); });
@@ -1020,18 +1055,9 @@ const drawBookingForm = () => {
     off.hidden = !end || end === form.to;
     off.textContent = off.hidden ? "" : `The last visit is ${shortDay(end)}, because ${shortDay(form.to)} is a day off.`;
     if (wrong) return out.replaceChildren(h("p", { class: "hint" }, wrong));
-    let head = total();
-    out.replaceChildren(head, h("p", { class: "hint" }, "If one day is different, change it here."), h("ul", { class: "slots" }, days.map(([date, n]) => {
-      const pick = h("select", { "aria-label": `Visits on ${shortDay(date)}`, onchange: () => {
-        form.plan[date] = Number(pick.value);
-        const next = total();
-        head.replaceWith(next);
-        head = next;
-        save.disabled = !T.total(form);
-      } }, Array.from({ length: T.MOST + 1 }, (_, i) => h("option", { value: String(i) }, i ? visitsOf(i) : "No visit")));
-      pick.value = String(n);
-      return h("li", {}, h("b", {}, shortDay(date)), pick);
-    })));
+    list.draw();
+    save.disabled = !T.total(form);
+    out.replaceChildren(head = total(), h("p", { class: "hint" }, DAY_HINT), list.box);
   };
   ui.main.replaceChildren(adminHead(form.id ? "Edit booking" : "New booking"),
     h("div", { class: "paylink-cols" },
@@ -1067,14 +1093,18 @@ const drawPayLink = () => {
     trip.name = clean;
     show();
   } });
-  const { first, last, every, each } = dateFields(trip, "trip", () => show()), off = h("p", { class: "hint" });
-  const show = () => {
-    const range = trip.from && trip.to ? B.days(trip.from, trip.to) : 0, long = range > 0 ? B.days(trip.from, trip.to, trip.every) : 0, normal = long > 0 ? long * trip.each : 0, total = trip.visits || normal;
+  const { first, last, every, each } = dateFields(trip, "trip", (k) => { if (k === "each") keepHalves(trip); show(true); }), off = h("p", { class: "hint" });
+  const list = dayFields(trip, () => show()), ownDays = h("div", { class: "f" }, h("span", { class: "f-label" }, "Each day"), h("p", { class: "hint" }, DAY_HINT), list.box);
+  const show = (dates) => {
+    const range = trip.from && trip.to ? B.days(trip.from, trip.to) : 0, long = range > 0 ? B.days(trip.from, trip.to, trip.every) : 0, right = long > 0 && range <= 366 && B.fits(trip.from) && B.fits(trip.to);
+    ownDays.hidden = !right;
+    if (dates && right) list.draw();
+    const normal = right ? T.total(trip) : 0, total = trip.visits || normal, odd = right ? T.days(trip).filter(([, n, half]) => half || n !== trip.each).length : 0;
     const end = long && B.lastVisit(trip.from, trip.to, trip.every), short = (d) => B.dates(d, d).split(",")[0];
     off.hidden = !long || end === trip.to;
     off.textContent = off.hidden ? "" : `The last visit is ${short(end)}, because ${short(trip.to)} is a day off.`;
     if (document.activeElement !== visits || !trip.visits) visits.value = total || "";
-    const sum = `${long} day${long === 1 ? "" : "s"} with ${trip.each} a day`;
+    const sum = `${long} day${long === 1 ? "" : "s"} with ${trip.each} a day${odd ? `, and ${odd === 1 ? "one is" : `${odd} are`} different` : ""}`;
     hint.replaceChildren(...(!normal ? ["Fills in from the dates. You can change it."]
       : total === normal ? [`${sum}. Change it if they owe a different number.`]
       : [`${sum} is normally ${normal}. `, h("button", { type: "button", class: "as-link", onclick: () => { trip.visits = 0; visits.value = ""; show(); } }, `Use ${normal}`)]));
@@ -1082,13 +1112,14 @@ const drawPayLink = () => {
       return out.replaceChildren(h("h2", {}, "Your Pay page is off"), h("p", { class: "hint" }, ways ? NO_PRICE : "Add a Venmo name or turn on cards and publish it first, or these links won't let anyone pay."),
         h("button", { type: "button", class: "btn btn-line", onclick: () => { view = "edit"; drawView(); openPanel("pay"); } }, "Open Pay settings"));
     }
-    const wrong = !trip.from || !trip.to ? "Pick the first and last day to get a link." : !B.fits(trip.from) || !B.fits(trip.to) ? "Check the year." : !(long > 0) ? "The last day is before the first day." : range > 366 || total > 999 ? "That's too long for one link. Split it into two." : "";
+    const wrong = !trip.from || !trip.to ? "Pick the first and last day to get a link." : !B.fits(trip.from) || !B.fits(trip.to) ? "Check the year." : !(long > 0) ? "The last day is before the first day." : range > 366 || total > 999 ? "That's too long for one link. Split it into two." : !normal ? "Every day says no visit." : "";
     if (wrong) return out.replaceChildren(h("p", { class: "hint" }, wrong));
     const tail = `pay#${B.write({ ...trip, visits: total })}`, cost = total * price;
     const address = `https://catsmeowhighlands.com/${tail}`;
     out.replaceChildren(...[
       h("h2", {}, `${money(cost)} for ${visitsOf(total)}`),
-      h("p", { class: "hint" }, `${trip.name.trim() ? `For ${trip.name.trim()}. ` : ""}${B.dates(trip.from, trip.to, trip.every)}, ${trip.each} visit${trip.each === 1 ? "" : "s"} a day. They can add a tip.`),
+      h("p", { class: "hint" }, `${trip.name.trim() ? `For ${trip.name.trim()}. ` : ""}${T.dates(T.marked(trip), trip.every)}, ${trip.each} visit${trip.each === 1 ? "" : "s"} a day. They can add a tip.`),
+      odd > 0 && h("div", { class: "hint paylink-odd" }, h("b", {}, "Different days"), h("ul", {}, T.except(trip).map((words) => h("li", {}, words)))),
       trying && h("p", { class: "hint" }, h("b", {}, "The card button is in test mode."), " They can only really pay with Venmo. Turn it off in Pay settings before you send this."),
       h("p", { class: "paylink-url" }, address),
       h("div", { class: "paylink-do" },
@@ -1103,11 +1134,12 @@ const drawPayLink = () => {
         h("div", { class: "paylink-days" }, first, last),
         h("div", { class: "f" }, h("span", { class: "f-label" }, "How often"), every, off),
         h("div", { class: "f" }, h("span", { class: "f-label" }, "Visits each day"), each),
+        ownDays,
         h("div", { class: "f" }, h("label", { for: "trip-visits" }, "Visits they owe"), visits, hint)),
       out));
   slide(every);
   slide(each);
-  show();
+  show(true);
 };
 
 /* ---------- History ---------- */

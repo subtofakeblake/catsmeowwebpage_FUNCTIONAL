@@ -193,6 +193,7 @@ h2 { font-size: clamp(2.2rem, 4.2vw, 3.6rem); }
 .head .lede, .split-copy > .lede, .tux .lede { margin-top: 14px; color: var(--ink-2); }
 
 .js-reveal [data-reveal] { opacity: 0; transform: translateY(28px); }
+.js-reveal .tag-hold[data-reveal] { transform: none; } /* it's hooked on, so it only fades in */
 .js-reveal [data-reveal].is-in { opacity: 1; transform: none; transition: opacity .9s var(--out), transform 1.1s var(--out); transition-delay: calc(var(--d, 0) * 80ms); }
 /* After switching tabs, the new page is simply there. */
 .js-reveal [data-reveal].is-now { transition: none; }
@@ -243,16 +244,24 @@ strong { font-weight: 650; }
 .service-list .paw { width: 25px; height: 25px; margin-top: .12em; color: var(--yellow); }
 
 /* ---------- Pricing: name tags on a collar ---------- */
-.collar { position: relative; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 40px clamp(24px, 4vw, 60px); }
-.strap { position: absolute; left: calc(50% - 50vw); right: calc(50% - 50vw); top: 0; height: 26px; background: var(--ink); }
-.strap::after { content: ""; position: absolute; inset: 5px 0; border-block: 2px dashed rgb(255 255 255 / .34); }
-.plan { position: relative; display: grid; justify-items: center; align-content: start; gap: 28px; padding-top: 14px; text-align: center; }
-.tag { position: relative; transform-origin: 50% 0; transform: rotate(var(--swing, 0deg)); cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.collar { --k: 1; position: relative; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 40px clamp(24px, 4vw, 60px); }
+.strap { position: absolute; left: calc(50% - 50vw); right: calc(50% - 50vw); top: 0; height: calc(26px * var(--k)); background: linear-gradient(#34303b, var(--ink) 30%); }
+.strap::before { content: ""; position: absolute; inset: 100% 0 auto; height: 8px; background: linear-gradient(rgb(23 21 26 / .15), rgb(23 21 26 / 0)); }
+.strap::after { content: ""; position: absolute; inset: calc(5px * var(--k)) 0; border-block: 2px dashed rgb(255 255 255 / .34); }
+.plan { position: relative; display: grid; justify-items: center; align-content: start; gap: 28px; text-align: center; }
+/* Measured from the top of the strap. --k is the size of the whole collar. It all swings from where the ring rests in the D-ring. */
+.tag-hold { position: relative; }
+.tag-ring, .tag-hook { position: absolute; left: 50%; top: 0; width: calc(48px * var(--k)); height: calc(84px * var(--k)); margin-left: calc(-24px * var(--k)); overflow: visible; pointer-events: none; fill: none; }
+.tag-ring { transform-origin: 50% calc(46px * var(--k)); }
+.tag-hold > .tag-ring { transform: rotate(var(--swing, 0deg)); }
+.metal { stroke: #8f899a; stroke-width: 5; }
+.shine { stroke: #d6d2de; stroke-width: 1.6; }
+.loop { fill: #2b2832; }
+.stitch { stroke: rgb(255 255 255 / .45); stroke-width: 1.6; stroke-dasharray: 3.4 2.4; }
+.tag { position: relative; padding-top: calc(57px * var(--k)); transform-origin: 50% calc(46px * var(--k)); transform: rotate(var(--swing, 0deg)); cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
 .tag:active { cursor: grabbing; }
 .plan-price { display: none; }
-.tag-ring { display: block; width: 46px; height: 46px; margin: 0 auto -13px; border: 6px solid #a29dab; border-radius: 50%; }
-.tag-disc { position: relative; display: grid; place-content: center; width: clamp(168px, 17vw, 216px); aspect-ratio: 1; border-radius: 50%; background: var(--yellow); box-shadow: inset 0 0 0 9px var(--yellow), inset 0 0 0 11.5px rgb(23 21 26 / .2); font-family: var(--display); line-height: 1; }
-.tag-disc::before { content: ""; position: absolute; left: 50%; top: 15px; width: 13px; height: 13px; margin-left: -6.500px; border-radius: 50%; background: var(--paper); }
+.tag-disc { --hole: radial-gradient(circle at 50% calc(21px * var(--k)), #0000 calc(7px * var(--k)), #000 calc(7px * var(--k) + .6px)); position: relative; display: grid; place-content: center; -webkit-mask: var(--hole); mask: var(--hole); width: clamp(168px, 17vw, 216px); aspect-ratio: 1; border-radius: 50%; background: var(--yellow); box-shadow: inset 0 0 0 9px var(--yellow), inset 0 0 0 11.5px rgb(23 21 26 / .2); font-family: var(--display); line-height: 1; }
 .tag-disc b { font-weight: 850; font-size: clamp(3rem, 4.7vw, 4.1rem); letter-spacing: -.045em; }
 .tag-disc span { text-align: center; margin-top: 3px; font-weight: 600; font-size: 1.12rem; }
 .plan h2, .plan h3 { font-size: clamp(1.4rem, 1.9vw, 1.7rem); line-height: 1.1; }
@@ -310,6 +319,7 @@ strong { font-weight: 650; }
 .booked div { display: flex; justify-content: space-between; gap: 20px; padding: 13px 0; border-bottom: 1px solid var(--line); }
 .booked dt { color: var(--ink-2); }
 .booked dd { min-width: 0; margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.booked dd span { display: block; }
 .steps { display: flex; align-items: center; gap: 12px; }
 .steps button { display: grid; place-items: center; width: 60px; height: 60px; border: 2px solid var(--line-2); border-radius: 50%; background: #fff; cursor: pointer; transition: border-color .25s, transform .4s var(--out), opacity .25s; -webkit-tap-highlight-color: transparent; }
 .steps button:hover:not(:disabled) { border-color: var(--ink); }
@@ -510,13 +520,9 @@ strong { font-weight: 650; }
   .panels { height: var(--ph, auto); margin-top: 12px; }
 
   /* All the prices hang side by side, so you see them at once. */
-  .collar { grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 26px 10px; }
-  .strap { height: 20px; }
-  .strap::after { inset: 4px 0; }
-  .plan { gap: 16px; padding-top: 9px; }
-  .tag-ring { width: 34px; height: 34px; margin-bottom: -10px; border-width: 5px; }
+  .collar { --k: .77; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 26px 10px; }
+  .plan { gap: 16px; }
   .tag-disc { width: min(84vw / var(--n), 140px); box-shadow: inset 0 0 0 6px var(--yellow), inset 0 0 0 8px rgb(23 21 26 / .2); }
-  .tag-disc::before { top: 9px; width: 10px; height: 10px; margin-left: -5px; }
   .tag-disc b { font-size: clamp(1.7rem, 8.6vw, 2.5rem); }
   .tag-disc span { margin-top: 1px; font-size: .95rem; }
   .plan h3 { font-size: clamp(.98rem, 4.4vw, 1.2rem); }
@@ -524,7 +530,7 @@ strong { font-weight: 650; }
   .is-full .plan { display: contents; }
   .is-full .tag-disc { width: min(84vw / var(--n), 140px, (100vw - 2 * var(--gutter) - 10px * (var(--n) - 1)) / var(--n)); }
   .is-full .tag-disc b { font-size: clamp(1.05rem, min(8.6vw, 26vw / var(--n)), 2.5rem); }
-  .is-full .tag-hold { grid-row: 1; justify-self: center; padding: 9px 0 40px; }
+  .is-full .tag-hold { grid-row: 1; justify-self: center; padding-bottom: 40px; }
   .is-full .plan-copy { grid-column: 1 / -1; max-width: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 8px 16px; padding: 26px 0; border-top: 1px solid var(--line); scroll-margin: 100px; }
   .is-full .plan-copy > :first-child { font-size: 1.5rem; text-align: left; }
   .is-full .plan-price { display: block; font: 800 1.5rem/1 var(--display); letter-spacing: -.02em; }

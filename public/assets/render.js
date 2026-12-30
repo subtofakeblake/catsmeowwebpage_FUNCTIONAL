@@ -2,6 +2,11 @@
    Used by build.mjs on a computer and by cm-editor.html in the browser, so both always match. */
 (() => {
   const N = globalThis.CMNumbers;
+  // How a tag hangs from the collar. A loop sewn around the strap holds a D-ring, and a round ring links that to the hole in the tag.
+  // The round ring is drawn twice, because its left half passes in front of the D-ring and the tag, and its right half goes behind them.
+  const metal = (d) => `<path class="metal" d="${d}"/><path class="shine" d="${d}"/>`;
+  const TAG_HOOK = `<svg class="tag-ring" viewBox="-24 0 48 84" aria-hidden="true">${metal("M0 43.5a15 15 0 0 1 0 30a15 15 0 0 1 0-30z")}</svg><svg class="tag-hook" viewBox="-24 0 48 84" aria-hidden="true">${metal("M-15 31h30a5 5 0 0 1 5 5c0 8-9 12.5-20 12.5S-20 44-20 36a5 5 0 0 1 5-5z")}<rect class="loop" x="-11" y="-2" width="22" height="39" rx="5"/><rect class="stitch" x="-7" y="3" width="14" height="20" rx="2"/></svg>`;
+  const TAG_FRONT = `<svg class="tag-ring" viewBox="-24 0 48 84" aria-hidden="true">${metal("M0 43.5a15 15 0 0 0 0 30")}</svg>`;
   const SITE_URL = "https://catsmeowhighlands.com";
 
   const PAGES = [
@@ -214,7 +219,7 @@
         ${c.pricing.plans.map((p, i) => {
           const [amount, per = ""] = String(p.price).split(/(?=\/)|\s+(?=per\b)|(?<=^free)\s+/i);
           return `<article class="plan" style="--d:${i}">
-          <div class="tag-hold" data-reveal><div class="tag" data-tag><span class="tag-ring" aria-hidden="true"></span><p class="tag-disc"${mark(`pricing.plans.${i}.price`)}><b>${esc(amount)}</b>${per ? `<span>${esc(per)}</span>` : ""}</p></div></div>
+          <div class="tag-hold" data-reveal>${TAG_HOOK}<div class="tag" data-tag><p class="tag-disc"${mark(`pricing.plans.${i}.price`)}><b>${esc(amount)}</b>${per ? `<span>${esc(per)}</span>` : ""}</p>${TAG_FRONT}</div></div>
           <div class="plan-copy" data-reveal>${el(full ? "h2" : "h3", `pricing.plans.${i}.title`)}${full ? `<span class="plan-price" aria-hidden="true">${esc(amount)}${per && !/^free$/i.test(amount) ? `<small>${per[0] === "/" ? "" : " "}${esc(per)}</small>` : ""}</span>${el("p", `pricing.plans.${i}.text`)}` : ""}</div>
         </article>`;
         }).join("\n        ")}
@@ -334,12 +339,12 @@
       pay: () => (canPay ? `<section class="section wrap">
       <div class="collar pay" style="--n:2" data-pay data-venmo="${esc(venmo)}" data-price="${price}" data-cards="${cards ? c.pay.cards : "off"}">
         <span class="strap" aria-hidden="true"></span>
-        <div class="plan"><div class="tag-hold" data-reveal><div class="tag" data-tag><span class="tag-ring" aria-hidden="true"></span><p class="tag-disc" role="status"><b data-total>$${price}</b><span data-count>1 visit</span><span data-tip-line hidden></span></p></div></div></div>
+        <div class="plan"><div class="tag-hold" data-reveal>${TAG_HOOK}<div class="tag" data-tag><p class="tag-disc" role="status"><b data-total>$${price}</b><span data-count>1 visit</span><span data-tip-line hidden></span></p>${TAG_FRONT}</div></div></div>
         <div class="pay-form" data-reveal>
           <p class="pay-lost" data-lost role="alert" hidden>This payment link didn't work. <a href="/contact">Contact us</a> and we'll send you a new one.</p>
           <div class="pay-part" data-booked hidden>
             <h2>Your visits</h2>
-            <dl class="booked"><div data-for hidden><dt>For</dt><dd data-client></dd></div><div><dt data-date-word>Dates</dt><dd data-dates></dd></div><div><dt>Each day</dt><dd data-per-day></dd></div><div><dt>Visits</dt><dd><span data-in-all></span> at $${price} each</dd></div></dl>
+            <dl class="booked"><div data-for hidden><dt>For</dt><dd data-client></dd></div><div><dt data-date-word>Dates</dt><dd data-dates></dd></div><div><dt>Each day</dt><dd data-per-day></dd></div><div data-except hidden><dt>Except</dt><dd></dd></div><div><dt>Visits</dt><dd><span data-in-all></span> at $${price} each</dd></div></dl>
             <p class="pay-small">Something not right? <a href="/contact">Contact us</a> before you pay.</p>
           </div>
           <div class="pay-part" data-choose><h2 id="pay-visits">How many visits?</h2>
@@ -353,7 +358,7 @@
       <div class="trip-help" data-help><a class="btn btn-dark" href="/contact">Contact us</a><button type="button" class="btn btn-dark" data-again hidden>Try again</button></div>
       <div class="collar pay trip" style="--n:2" data-booking hidden>
         <span class="strap" aria-hidden="true"></span>
-        <div class="plan"><div class="tag-hold" data-reveal><div class="tag" data-tag><span class="tag-ring" aria-hidden="true"></span><p class="tag-disc"><b data-big></b><span data-small></span></p></div></div></div>
+        <div class="plan"><div class="tag-hold" data-reveal>${TAG_HOOK}<div class="tag" data-tag><p class="tag-disc"><b data-big></b><span data-small></span></p>${TAG_FRONT}</div></div></div>
         <div class="trip-days" data-reveal>
           <h2 data-cats></h2>
           <p class="trip-dates" data-when></p>
@@ -395,7 +400,11 @@
   <meta property="og:title" content="${title}">
   <meta property="og:description" content="${description}">
   <meta property="og:url" content="${url}">
-  <meta property="og:image" content="${SITE_URL}/${esc(c.about.photo)}">
+  <meta property="og:image" content="${SITE_URL}/assets/share.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="${esc(c.site.name)} logo, a black and white cat with a bow tie">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/png" sizes="32x32" href="/cat-tab-32.png">
   <link rel="icon" type="image/png" sizes="96x96" href="/cat-tab-96.png">
   <link rel="apple-touch-icon" sizes="180x180" href="/cat-icon-180.png">

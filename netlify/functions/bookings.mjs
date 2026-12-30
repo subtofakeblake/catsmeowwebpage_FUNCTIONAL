@@ -27,7 +27,7 @@ const tidy = (b) => {
   };
   for (const [date, normal] of T.days(trip)) {
     const n = b.plan?.[date];
-    if (Number.isInteger(n) && n >= 0 && n <= T.MOST && n !== normal) trip.plan[date] = n;
+    if (Object.keys(T.half).includes(n) || (Number.isInteger(n) && n >= 0 && n <= T.MOST && n !== normal)) trip.plan[date] = n;
   }
   return T.total(trip) ? trip : null;
 };

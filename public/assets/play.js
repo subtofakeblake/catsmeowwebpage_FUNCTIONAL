@@ -200,7 +200,7 @@
         t.a += t.v * dt;
         if (Math.abs(t.a) + Math.abs(t.v) > 0.03) moving = true; else t.a = t.v = 0;
       }
-      t.el.style.setProperty("--swing", `${t.a.toFixed(3)}deg`);
+      t.hold.style.setProperty("--swing", `${t.a.toFixed(3)}deg`);
     }
     return moving;
   });
@@ -211,8 +211,8 @@
   };
   const setupTag = (t) => {
     const angle = (e) => {
-      const hook = t.el.parentElement.getBoundingClientRect();
-      return (-Math.atan2(e.clientX - (hook.left + hook.width / 2), Math.max(24, e.clientY - hook.top)) * 180) / Math.PI;
+      const hook = t.hold.querySelector(".tag-hook").getBoundingClientRect(); // it swings from a bit past the middle of this
+      return (-Math.atan2(e.clientX - (hook.left + hook.width / 2), Math.max(24, e.clientY - hook.top - hook.height * 0.55)) * 180) / Math.PI;
     };
     t.el.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") nudge(t, e.movementX < 0 ? 34 : -34); });
     t.el.addEventListener("pointerdown", (e) => {
@@ -227,7 +227,7 @@
       t.v += ((a - t.a) / dt - t.v) * 0.4;
       t.held.far += Math.abs(a - t.a);
       t.a = a; t.held.t = e.timeStamp;
-      t.el.style.setProperty("--swing", `${a.toFixed(3)}deg`);
+      t.hold.style.setProperty("--swing", `${a.toFixed(3)}deg`);
     });
     const release = (e) => {
       if (!t.held) return;
@@ -245,7 +245,7 @@
   const mount = () => {
     ballMoving = false;
     cats = $$("[data-cat]").map((el) => ({ el, x: 0, y: 0, tx: 0, ty: 0 }));
-    tags = $$("[data-tag]").map((el) => ({ el, a: 0, v: 0, held: null }));
+    tags = $$("[data-tag]").map((el) => ({ el, hold: el.parentElement, a: 0, v: 0, held: null }));
     cats.forEach(setupPetting);
     tags.forEach(setupTag);
     setupYarn();

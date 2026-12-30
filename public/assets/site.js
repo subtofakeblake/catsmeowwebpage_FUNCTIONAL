@@ -466,8 +466,8 @@
       if (code) {
         $("svg", scan).setAttribute("viewBox", `0 0 ${code.size} ${code.size}`);
         $("path", scan).setAttribute("d", code.path);
-        scan.hidden = false;
       }
+      scan.hidden = !code;
       if (drawn && hold) Play.swingIn(hold);
       drawn = true;
     };
@@ -544,9 +544,13 @@
       if (trip) {
         $("[data-for]", bookedPart).hidden = !trip.name;
         $("[data-client]", bookedPart).textContent = trip.name;
-        $("[data-date-word]", bookedPart).textContent = trip.from === trip.to ? "Date" : "Dates";
-        $("[data-dates]", bookedPart).textContent = CMNumbers.booking.dates(trip.from, trip.to, trip.every);
-        $("[data-per-day]", bookedPart).textContent = `${trip.each} visit${trip.each === 1 ? "" : "s"}`;
+        const T = CMNumbers.trips, days = T.marked(trip), odd = T.except(trip);
+        $("[data-date-word]", bookedPart).textContent = days.length === 1 ? "Date" : "Dates";
+        $("[data-dates]", bookedPart).textContent = days.length ? T.dates(days, trip.every) : CMNumbers.booking.dates(trip.from, trip.to, trip.every);
+        const one = days.length === 1 && days[0]; // a single day says it all in one line
+        $("[data-except]", bookedPart).hidden = !!one || !odd.length;
+        $("[data-except] dd", bookedPart).replaceChildren(...odd.map((words) => make("span", "", words)));
+        $("[data-per-day]", bookedPart).textContent = one ? `${one[1]} visit${one[1] === 1 ? "" : "s"}${one[3] ? `, ${T.half[one[3]]}` : ""}` : `${trip.each} visit${trip.each === 1 ? "" : "s"}`;
         $("[data-in-all]", bookedPart).textContent = trip.visits;
       }
       if (own) {
@@ -577,22 +581,23 @@
     let shown = null, all = false;
     lede.setAttribute("role", "status");
     list.replaceChildren();
-    const near = (date) => { const n = T.until(date); return n === 1 ? "tomorrow" : `on ${T.say(date)}`; };
+    const part = (half) => (half ? ` ${T.half[half]}` : "");
+    const near = ([date, , , half]) => (T.until(date) === 1 ? `tomorrow${part(half)}` : `on ${T.say(date, { weekday: "long" })}${part(half)}, ${T.say(date, { month: "long", day: "numeric" })}`);
     const visits = (n) => `${n} visit${n === 1 ? "" : "s"}`;
     const times = (marks) => marks.filter((m) => typeof m === "string").map(T.time).join(" and ");
     // What's going on right now, in a sentence.
     const status = ({ cats, days }) => {
       const now = T.today(), who = cats ? ` ${cats}` : "", first = days[0][0], wait = T.until(first), next = days.find(([d]) => d > now), day = days.find(([d]) => d === now);
-      if (wait > 0) return `We start visiting${who} ${wait === 1 ? `tomorrow, ${T.say(first)}` : `on ${T.say(first)}. That's in ${wait} days`}.`;
+      if (wait > 0) return `We start visiting${who} ${near(days[0])}${wait === 1 ? `, ${T.say(first)}` : `. That's in ${wait} days`}.`;
       if (T.until(days.at(-1)[0]) < 0) return `Your booked dates ended on ${T.say(days.at(-1)[0])}. Thank you for having us!`;
-      if (!day) return `No visit today. Our next one is ${near(next[0])}.`;
+      if (!day) return `No visit today. Our next one is ${near(next)}.`;
       const done = day[2].filter(Boolean), left = day[1] - done.length, at = times(done);
-      if (!done.length) return `We're visiting${who} ${day[1] === 1 ? "today" : day[1] === 2 ? "twice today" : `${day[1]} times today`}.`;
-      return `We visited${who} today${at ? ` at ${at}` : ""}. ${left ? `${left} more to go today.` : next ? `Our next visit is ${near(next[0])}.` : "That was the last visit."}`;
+      if (!done.length) return `We're visiting${who} ${day[3] ? `today, in the${part(day[3])}` : day[1] === 1 ? "today" : day[1] === 2 ? "twice today" : `${day[1]} times today`}.`;
+      return `We visited${who} today${at ? ` at ${at}` : ""}. ${left ? `${left} more to go today.` : next ? `Our next visit is ${near(next)}.` : "That was the last visit."}`;
     };
-    const row = ([date, n, marks], now) => {
+    const row = ([date, n, marks, half], now) => {
       const done = marks.filter(Boolean).length, at = times(marks), today = date === now, li = make("li", `${done === n ? "is-done" : ""}${today ? " is-today" : ""}`), words = make("div"), paws = make("span", "paws");
-      const said = done ? `Visited${at ? ` at ${at}` : ""}${done < n && date >= now ? `, ${n - done} more today` : ""}` : date < now ? "Not marked yet" : today ? `Today, ${visits(n)}` : visits(n);
+      const said = done ? `Visited${at ? ` at ${at}` : ""}${done < n && date >= now ? `, ${n - done} more today` : ""}` : date < now ? "Not marked yet" : today ? `Today, ${half ? `in the${part(half)}` : visits(n)}` : half ? `${half === "am" ? "Morning" : "Afternoon"} visit` : visits(n);
       words.append(make("b", "", T.say(date, { weekday: "short", month: "short", day: "numeric" })), make("span", "", said));
       marks.forEach((m, i) => {
         const p = paw.cloneNode(true), was = shown?.days.find(([d]) => d === date)?.[2][i];

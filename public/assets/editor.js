@@ -262,7 +262,7 @@ const PANELS = [
   ] },
   { id: "pay", label: "Pay", note: "This page isn't in the menu. Once you've agreed on dates, make someone a link in Admin, under Payment link.", groups: [
     { title: "Venmo", fields: [{ type: "venmo", path: "pay.venmo", label: "Venmo business name" }] },
-    { title: "Cards, Apple Pay and Google Pay", fields: [{ type: "select", path: "pay.cards", label: "Card button (Stripe)", options: [["", "Off"], ["on", "On"]] }] },
+    { title: "Cards, Apple Pay and Google Pay", fields: [{ type: "select", path: "pay.cards", label: "Card button (Stripe)", options: [["", "Off"], ["test", "Test (pretend checkout)"], ["on", "On"]] }] },
     { title: "Tips", fields: [text("pay.tips", "Tip choices", "Whole dollars for 1 visit, up to 4 amounts, with commas between them. They go up with each visit, so $2 becomes $6 for 3 visits. Leave it empty for no tips. Keep Tipping off in Venmo's own settings, or people get asked twice.")] },
     { title: "Top of the page", fields: [text("pay.heading", "Headline"), area("pay.intro", "Intro")] },
     { title: "Note at the bottom", fields: [text("pay.note.title", "Title"), rich("pay.note.text", "Details")] },
@@ -328,7 +328,7 @@ const slide = (box) => {
 };
 const buildApp = () => {
   document.title = "Site editor: The Cat's Meow";
-  trip = { from: "", to: "", each: 1, visits: 0 };
+  trip = { name: "", from: "", to: "", each: 1, visits: 0 };
   ui = {};
   ui.tabs = h("div", { class: "tabs", role: "tablist", "aria-label": "Editor sections" }, h("i"),
     ...[["edit", "Site editor"], ["admin", "Admin"]].map(([id, label]) => h("button", { type: "button", role: "tab", "data-view": id, onclick: () => { view = id; drawView(); } }, label)));
@@ -434,6 +434,8 @@ function field(f, path) {
       else if (!name) hint.append("That doesn't look like a Venmo name. It starts with an @ on the business profile.");
       else if (!price) hint.append(NO_PRICE);
       else hint.append("Payments go to ", h("a", { href: `https://account.venmo.com/u/${name}`, target: "_blank", rel: "noopener" }, `@${name}`), `, $${price} a visit. Open it and check that it's the right one. Your page is `, h("b", {}, "catsmeowhighlands.com/pay"), ", or add #3 to the end to start at 3 visits.");
+    } else if (path === "pay.cards" && v === "test") {
+      hint.append("The button opens a ", h("a", { href: "/pay", target: "_blank", rel: "noopener" }, "pretend checkout"), " where only made-up cards work and no money moves. Everyone who opens your Pay page sees it, marked as a test. Turn it off before you send anyone a payment link.");
     } else if (path === "pay.cards") {
       if (!stripe) hint.append("Checking Stripe");
       else if (stripe.unknown) hint.append("Couldn't check whether Stripe is connected. Reload the editor to try again.");
@@ -859,16 +861,22 @@ const lineChart = (list, id) => {
 };
 
 /* ---------- Payment link ---------- */
-// The dates only ever live in the link itself. Nothing here is saved or published.
+// The name and dates only ever live in the link itself. Nothing here is saved or published.
 let trip = null; // visits is 0 until someone types their own number
 const drawPayLink = () => {
-  const ways = R.venmoName(base.pay.venmo) || base.pay.cards === "on", price = R.visitPrice(base), B = N.booking;
+  const ways = R.venmoName(base.pay.venmo) || base.pay.cards === "on", trying = base.pay.cards === "test", price = R.visitPrice(base), B = N.booking;
   const out = h("section", { class: "panel paylink", "aria-live": "polite" }), hint = h("p", { class: "hint" });
   const visits = h("input", { type: "text", id: "trip-visits", inputmode: "numeric", autocomplete: "off", placeholder: "0", oninput: () => {
     visits.value = visits.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, 3);
     trip.visits = Number(visits.value);
     show();
   }, onblur: () => show() });
+  const who = h("input", { type: "text", id: "trip-name", autocomplete: "off", value: trip.name, oninput: () => {
+    const clean = B.name(who.value);
+    if (clean !== who.value) who.value = clean;
+    trip.name = clean;
+    show();
+  } });
   const day = (k, label) => h("div", { class: "f" }, h("label", { for: `trip-${k}` }, label), h("input", { type: "date", id: `trip-${k}`, value: trip[k], onchange: (e) => {
     trip[k] = e.target.value;
     if (k === "from" && trip.from && (!trip.to || trip.to < trip.from)) last.value = trip.to = trip.from;
@@ -896,20 +904,23 @@ const drawPayLink = () => {
     if (wrong) return out.replaceChildren(h("p", { class: "hint" }, wrong));
     const tail = `pay#${B.write({ ...trip, visits: total })}`, cost = total * price;
     const address = `https://catsmeowhighlands.com/${tail}`;
-    out.replaceChildren(
+    out.replaceChildren(...[
       h("h2", {}, `$${Number.isInteger(cost) ? cost : cost.toFixed(2)} for ${total} visit${total === 1 ? "" : "s"}`),
-      h("p", { class: "hint" }, `${B.dates(trip.from, trip.to)}, ${trip.each} visit${trip.each === 1 ? "" : "s"} a day. They can add a tip.`),
+      h("p", { class: "hint" }, `${trip.name.trim() ? `For ${trip.name.trim()}. ` : ""}${B.dates(trip.from, trip.to)}, ${trip.each} visit${trip.each === 1 ? "" : "s"} a day. They can add a tip.`),
+      trying && h("p", { class: "hint" }, h("b", {}, "The card button is in test mode."), " They can only really pay with Venmo. Turn it off in Pay settings before you send this."),
       h("p", { class: "paylink-url" }, address),
       h("div", { class: "paylink-do" },
         h("button", { type: "button", class: "btn btn-main", onclick: async () => {
           try { await navigator.clipboard.writeText(address); toast("Link copied"); } catch { toast("Your browser blocked copying. Click the link above and copy it."); }
         } }, "Copy link"),
         h("a", { class: "btn btn-line", href: `/${tail}`, target: "_blank", rel: "noopener" }, "See what they see")),
-      h("p", { class: "hint" }, "Only send it to them, because it shows the days they're away. It isn't saved here."));
+      h("p", { class: "hint" }, `Only send it to them, because it shows ${trip.name.trim() ? "their name and " : ""}the days they're away. It isn't saved here.`)].filter(Boolean));
   };
-  ui.main.replaceChildren(adminHead("Payment link"), h("p", { class: "lead" }, "Put in someone's dates and send them the link. They see the dates, the visits and what they owe."),
+  ui.main.replaceChildren(adminHead("Payment link"), h("p", { class: "lead" }, "Put in someone's name and dates and send them the link. They see the dates, the visits and what they owe."),
     h("div", { class: "paylink-cols" },
-      h("section", { class: "panel" }, h("div", { class: "paylink-days" }, first, lastBox),
+      h("section", { class: "panel" },
+        h("div", { class: "f" }, h("label", { for: "trip-name" }, "Client's name"), who, h("p", { class: "hint" }, "They see this above their dates. You can leave it empty.")),
+        h("div", { class: "paylink-days" }, first, lastBox),
         h("div", { class: "f" }, h("span", { class: "f-label" }, "Visits each day"), each),
         h("div", { class: "f" }, h("label", { for: "trip-visits" }, "Visits they owe"), visits, hint)),
       out));

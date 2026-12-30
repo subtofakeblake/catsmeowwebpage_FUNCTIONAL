@@ -20,7 +20,7 @@
     heading: "Pay for Your Visits",
     intro: "Already picked your dates with us? You can pay right here.",
     venmo: "",
-    cards: "", // "on" shows the card button. It needs the STRIPE_KEY setting in Netlify.
+    cards: "", // the card button: "on" needs the STRIPE_KEY setting in Netlify, "test" opens the pretend checkout
     tips: "2, 5, 10",
     note: { title: "Haven't booked yet?", text: "[Contact us](/contact) first so we can make sure we're free on your dates." },
   };
@@ -173,7 +173,7 @@
   </footer>`;
 
     const venmo = venmoName(c.pay.venmo), price = visitPrice(c), { tips } = tipChoices(c.pay.tips);
-    const cards = c.pay.cards === "on", canPay = opts.preview || ((venmo || cards) && price);
+    const cards = /^(on|test)$/.test(c.pay.cards), trying = c.pay.cards === "test", canPay = opts.preview || ((venmo || cards) && price);
 
     const band = (page) => `<section class="band band-${page.id}">
       <div class="wrap">
@@ -314,13 +314,13 @@
     </section>`,
 
       pay: () => (canPay ? `<section class="section wrap">
-      <div class="collar pay" style="--n:2" data-pay data-venmo="${esc(venmo)}" data-price="${price}">
+      <div class="collar pay" style="--n:2" data-pay data-venmo="${esc(venmo)}" data-price="${price}" data-cards="${cards ? c.pay.cards : "off"}">
         <span class="strap" aria-hidden="true"></span>
         <div class="plan"><div class="tag-hold" data-reveal><div class="tag" data-tag><span class="tag-ring" aria-hidden="true"></span><p class="tag-disc" role="status"><b data-total>$${price}</b><span data-count>1 visit</span><span data-tip-line hidden></span></p></div></div></div>
         <div class="pay-form" data-reveal>
           <div class="pay-part" data-booked hidden>
             <h2>Your visits</h2>
-            <dl class="booked"><div><dt>Dates</dt><dd data-dates></dd></div><div><dt>Each day</dt><dd data-per-day></dd></div><div><dt>Visits</dt><dd><span data-in-all></span> at $${price} each</dd></div></dl>
+            <dl class="booked"><div data-for hidden><dt>For</dt><dd data-client></dd></div><div><dt data-date-word>Dates</dt><dd data-dates></dd></div><div><dt>Each day</dt><dd data-per-day></dd></div><div><dt>Visits</dt><dd><span data-in-all></span> at $${price} each</dd></div></dl>
             <p class="pay-small">Something not right? <a href="/contact">Contact us</a> before you pay.</p>
           </div>
           <div class="pay-part" data-choose><h2 id="pay-visits">How many visits?</h2>
@@ -333,9 +333,9 @@
           </fieldset>` : ""}
           <div class="pay-ways">
             ${venmo || !cards ? `<a class="btn btn-dark" data-pay-link href="${venmo ? `https://venmo.com/${venmo}` : "#"}"${mark("pay.venmo")}>${VENMO}<span data-pay-words>Pay with Venmo</span></a>` : ""}
-            ${cards ? `<button type="button" class="btn btn-line pay-card" data-pay-card${mark("pay.cards")}><span data-card-words>Pay by card</span>${CARDS}</button>
+            ${cards ? `<button type="button" class="btn btn-line pay-card" data-pay-card${mark("pay.cards")}>${trying ? `<span class="pay-test">Test</span>` : ""}<span data-card-words>Pay by card</span>${CARDS}</button>
             <p class="pay-oops" data-oops role="alert" hidden>That didn't open. ${venmo ? "Try again, or pay with Venmo." : `Try again, or <a href="/contact">contact us</a>.`}</p>
-            <p class="pay-small pay-by">${STRIPE}<span>Secure checkout by Stripe. We never see your card number.</span></p>` : `<p class="pay-small">You'll finish paying in Venmo.</p>`}
+            ${trying ? `<p class="pay-small">We're still testing the card button, so it doesn't take real money yet.${venmo ? " Please pay with Venmo." : ""}</p>` : `<p class="pay-small pay-by">${STRIPE}<span>Secure checkout by Stripe. We never see your card number.</span></p>`}` : `<p class="pay-small">You'll finish paying in Venmo.</p>`}
           </div>
           <div class="pay-scan" data-scan hidden><svg role="img" aria-label="Code to scan with your phone"><path/></svg><p><b>On a computer?</b>Scan this with your phone to pay.</p></div>
         </div>

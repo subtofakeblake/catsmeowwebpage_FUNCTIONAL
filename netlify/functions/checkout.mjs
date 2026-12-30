@@ -28,7 +28,7 @@ export default async (req, context) => {
     // The price comes from the published page, never from the visitor.
     const page = await (await fetch(`${site}/pay`)).text();
     const price = Math.round(Number(page.match(/data-price="([\d.]+)"/)?.[1]) * 100);
-    if (!(price > 0) || !page.includes("data-pay-card")) return json(503, { error: "off" });
+    if (!(price > 0) || !page.includes('data-cards="on"')) return json(503, { error: "off" });
 
     const items = [["Cat sitting visit", price, visits]];
     if (tip) items.push(["Tip", tip * 100, 1]);

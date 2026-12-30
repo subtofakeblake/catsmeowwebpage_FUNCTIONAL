@@ -1,0 +1,68 @@
+/* The pretend checkout for trying the card button. The real one is Stripe's own page. */
+body { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+.bar { padding: 12px var(--gutter); background: var(--ink); color: #fff; font-size: .98rem; line-height: 1.4; text-align: center; text-wrap: balance; }
+.bar b { color: var(--yellow); }
+.checkout { flex: 1; display: grid; grid-template-columns: 1fr 1fr; }
+
+.order { padding: 56px clamp(28px, 5vw, 80px); background: var(--yellow); }
+.order > * { max-width: 420px; margin-left: auto; }
+.back { display: flex; align-items: center; gap: 10px; font-weight: 600; text-decoration: none; }
+.back img { border-radius: 50%; background: #fff; }
+.order h1 { margin-top: 44px; font: 500 1.1rem/1.3 var(--body); letter-spacing: 0; }
+.order h1 b { display: block; margin-top: 6px; font: 800 3.4rem/1 var(--display); letter-spacing: -.03em; overflow-wrap: anywhere; }
+.order ul { margin-top: 34px; }
+.order li { display: flex; justify-content: space-between; gap: 20px; padding: 14px 0; border-top: 1px solid rgb(23 21 26 / .18); font-weight: 600; }
+.order small { display: block; font-size: .92rem; font-weight: 400; }
+
+.pay-side { padding: 56px clamp(28px, 5vw, 80px); }
+.pay-side > * { max-width: 440px; }
+.try { padding: 18px; border: 2px dashed var(--line-2); border-radius: 20px; }
+.try p { font-weight: 600; }
+.try-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.try-row button { min-height: 46px; padding: 6px 10px; border: 2px solid var(--line-2); border-radius: 14px; background: #fff; font-size: .95rem; font-weight: 600; line-height: 1.2; cursor: pointer; transition: border-color .25s, background-color .25s; }
+.try-row button:hover { border-color: var(--ink); }
+.try-row [aria-pressed="true"] { border-color: var(--ink); background: var(--yellow); }
+
+.wallets { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 24px; }
+.wallet { display: grid; place-items: center; min-height: 52px; border: 0; border-radius: 14px; background: #000; cursor: pointer; transition: opacity .25s; }
+.wallet:hover { opacity: .84; }
+.wallet svg { width: 58px; height: 34px; fill: #fff; }
+.or { display: flex; align-items: center; gap: 14px; margin: 22px 0; color: var(--ink-3); font-size: .95rem; }
+.or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+
+form { display: grid; gap: 18px; }
+.box { display: grid; gap: 8px; min-width: 0; border: 0; font-weight: 600; }
+.box legend { margin-bottom: 8px; padding: 0; }
+.box input, .box select { width: 100%; min-width: 0; min-height: 52px; padding: 0 16px; border: 2px solid var(--line-2); border-radius: 14px; background: #fff; font-size: 1.02rem; font-weight: 400; }
+.box :is(input, select):focus { position: relative; z-index: 1; outline: none; border-color: var(--ink); box-shadow: 0 0 0 4px var(--yellow); }
+.box input::placeholder { color: #8d8896; }
+.box .is-bad { position: relative; border-color: var(--danger); }
+.card-box, .place-box { display: grid; grid-template-columns: 1fr 1fr; }
+.box .card-box > * { border-radius: 0; }
+.box .card-box [name=num] { grid-column: 1 / -1; border-radius: 14px 14px 0 0; }
+.box .card-box [name=exp] { margin-top: -2px; border-bottom-left-radius: 14px; }
+.box .card-box [name=code] { margin: -2px 0 0 -2px; width: calc(100% + 2px); border-bottom-right-radius: 14px; }
+.place-box { grid-template-columns: 1fr; }
+.box .place-box select { border-radius: 14px 14px 0 0; }
+.box .place-box input { margin-top: -2px; border-radius: 0 0 14px 14px; }
+.wrong { padding: 12px 16px; border-radius: 14px; background: #fbe9e7; color: var(--danger); font-weight: 600; line-height: 1.4; }
+.go { width: 100%; min-height: 60px; font-size: 1.1rem; }
+.note { margin-top: 18px; color: var(--ink-3); font-size: .93rem; line-height: 1.5; }
+
+dialog { width: min(420px, calc(100vw - 36px)); padding: 28px; border: 0; border-radius: 26px; color: var(--ink); }
+dialog::backdrop { background: rgb(23 21 26 / .55); }
+dialog h2 { font-size: 1.7rem; }
+dialog p { margin-top: 10px; color: var(--ink-2); }
+.ask-row { display: grid; gap: 10px; margin-top: 22px; }
+.ask-row .btn-line { background: #fff; }
+
+@media (max-width: 860px) {
+  .checkout { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  .order { padding: 24px var(--gutter) 30px; }
+  .order > *, .pay-side > * { max-width: 520px; margin-inline: auto; }
+  .order h1 { margin-top: 24px; }
+  .order h1 b { font-size: 2.9rem; }
+  .order ul { margin-top: 20px; }
+  .order li { padding: 10px 0; }
+  .pay-side { padding: 28px var(--gutter) 48px; }
+}

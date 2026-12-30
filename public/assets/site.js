@@ -425,12 +425,12 @@
     const pay = $("[data-pay]");
     followLink = null;
     if (!pay) return;
-    // Stripe sends people back here: /pay?paid when it's done, /pay?back if they changed their mind.
+    // Stripe sends people back here: /pay?paid when it's done, /pay?back if they changed their mind. The pretend checkout uses /pay?paid-test.
     const kept = "cm-pay";
-    if (location.search === "?paid") {
+    if (/^\?paid(-test)?$/.test(location.search)) {
       sessionStorage.removeItem(kept);
       $("#main h1").textContent = "Thank You!";
-      $(".band .lede").textContent = "Your payment has been sent.";
+      $(".band .lede").textContent = location.search === "?paid" ? "Your payment has been sent." : "This was only a test, so no money was sent.";
       pay.closest(".section").hidden = true;
       return;
     }
@@ -451,13 +451,14 @@
       tipLine.hidden = !tip;
       $$("[data-each]", pay).forEach((el) => { el.textContent = `$${el.dataset.each * visits}`; });
       order = { visits, tip };
-      spot = `#${trip ? CMNumbers.booking.write(trip) : visits}${tip ? `t${tip}` : ""}`;
+      spot = `#${trip ? CMNumbers.booking.write(trip, tip) : `${visits}${tip ? `t${tip}` : ""}`}`;
       if (go) $("[data-pay-words]", go).textContent = `Pay $${amount(sum)} with Venmo`;
       if (card) $("[data-card-words]", card).textContent = `Pay $${amount(sum)} by card`;
       // "Private" keeps it out of Venmo's public feed, so nobody can see that a house is empty.
       if (venmo) go.href = `https://venmo.com/${venmo}?${new URLSearchParams({ txn: "pay", amount: (sum / 100).toFixed(2), note: `Cat sitting, ${words}${tip ? ` plus $${tip} tip` : ""}`, audience: "private" })}`;
       $$("[data-step]", pay).forEach((b) => { b.disabled = Number(b.dataset.step) < 0 ? visits === 1 : visits === most; });
-      const code = globalThis.CMQR?.(`https://catsmeowhighlands.com/pay${spot}`);
+      const scanned = `https://catsmeowhighlands.com/pay${spot}`;
+      const code = globalThis.CMQR?.(scanned) || globalThis.CMQR?.(scanned.split("~")[0]); // a long name doesn't fit in the scan code
       if (code) {
         $("svg", scan).setAttribute("viewBox", `0 0 ${code.size} ${code.size}`);
         $("path", scan).setAttribute("d", code.path);
@@ -469,6 +470,12 @@
     const rest = () => card?.removeAttribute("aria-busy");
     card?.addEventListener("click", async () => {
       if (isPreview || card.getAttribute("aria-busy")) return;
+      if (pay.dataset.cards === "test") {
+        sessionStorage.setItem(kept, spot);
+        sessionStorage.setItem("cm-test", JSON.stringify({ ...order, price }));
+        location.href = "/test-checkout";
+        return;
+      }
       card.setAttribute("aria-busy", "true");
       oops.hidden = true;
       try {
@@ -527,7 +534,9 @@
       bookedPart.hidden = !trip;
       choosePart.hidden = unbooked.hidden = !!trip;
       if (trip) {
-        $("dt", bookedPart).textContent = trip.from === trip.to ? "Date" : "Dates";
+        $("[data-for]", bookedPart).hidden = !trip.name;
+        $("[data-client]", bookedPart).textContent = trip.name;
+        $("[data-date-word]", bookedPart).textContent = trip.from === trip.to ? "Date" : "Dates";
         $("[data-dates]", bookedPart).textContent = CMNumbers.booking.dates(trip.from, trip.to);
         $("[data-per-day]", bookedPart).textContent = `${trip.each} visit${trip.each === 1 ? "" : "s"}`;
         $("[data-in-all]", bookedPart).textContent = trip.visits;

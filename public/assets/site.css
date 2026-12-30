@@ -278,7 +278,7 @@ strong { font-weight: 650; }
 .booked { width: min(100%, 430px); margin: 0; border-top: 1px solid var(--line); }
 .booked div { display: flex; justify-content: space-between; gap: 20px; padding: 13px 0; border-bottom: 1px solid var(--line); }
 .booked dt { color: var(--ink-2); }
-.booked dd { margin: 0; font-weight: 600; text-align: right; }
+.booked dd { min-width: 0; margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
 .steps { display: flex; align-items: center; gap: 12px; }
 .steps button { display: grid; place-items: center; width: 60px; height: 60px; border: 2px solid var(--line-2); border-radius: 50%; background: #fff; cursor: pointer; transition: border-color .25s, transform .4s var(--out), opacity .25s; -webkit-tap-highlight-color: transparent; }
 .steps button:hover:not(:disabled) { border-color: var(--ink); }
@@ -310,6 +310,8 @@ strong { font-weight: 650; }
 .pay-ways .pay-small { margin-top: 0; }
 .venmo { flex: none; width: 30px; height: 30px; margin-left: -8px; border-radius: 9px; background: #008cff; fill: #fff; }
 .pay-form .pay-card { flex-direction: column; gap: 14px; padding: 18px 14px 16px; border-radius: 31px; background: #fff; }
+.pay-card { position: relative; }
+.pay-test { position: absolute; top: -11px; right: 24px; padding: 4px 12px; border-radius: 99px; background: var(--yellow); font-size: .85rem; line-height: 1.2; }
 .pay-marks { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .pay-marks svg { display: block; width: 45px; height: 28px; border: 1px solid var(--line-2); border-radius: 6px; background: #fff; }
 .pay-by { display: flex; align-items: center; gap: 10px; text-align: left; }

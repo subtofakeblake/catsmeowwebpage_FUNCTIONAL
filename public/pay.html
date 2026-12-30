@@ -89,8 +89,13 @@
         <span class="strap" aria-hidden="true"></span>
         <div class="plan"><div class="tag-hold" data-reveal><div class="tag" data-tag><span class="tag-ring" aria-hidden="true"></span><p class="tag-disc" role="status"><b data-total>$15</b><span data-count>1 visit</span><span data-tip-line hidden></span></p></div></div></div>
         <div class="pay-form" data-reveal>
-          <h2 id="pay-visits">How many visits?</h2>
-          <div class="steps"><button type="button" data-step="-1" aria-label="One less visit"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><input data-visits inputmode="numeric" maxlength="2" autocomplete="off" value="1" aria-labelledby="pay-visits"><button type="button" data-step="1" aria-label="One more visit"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><span>$15 each</span></div>
+          <div class="pay-part" data-booked hidden>
+            <h2>Your visits</h2>
+            <dl class="booked"><div><dt>Dates</dt><dd data-dates></dd></div><div><dt>Each day</dt><dd data-per-day></dd></div><div><dt>Visits</dt><dd><span data-in-all></span> at $15 each</dd></div></dl>
+            <p class="pay-small">Something not right? <a href="/contact">Contact us</a> before you pay.</p>
+          </div>
+          <div class="pay-part" data-choose><h2 id="pay-visits">How many visits?</h2>
+          <div class="steps"><button type="button" data-step="-1" aria-label="One less visit"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><input data-visits inputmode="numeric" maxlength="2" autocomplete="off" value="1" aria-labelledby="pay-visits"><button type="button" data-step="1" aria-label="One more visit"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><span>$15 each</span></div></div>
           <fieldset class="tips">
             <legend>Add a tip?</legend>
             <div class="tip-row"><label><input type="radio" name="tip" value="2" autocomplete="off"><span data-each="2">$2</span></label><label><input type="radio" name="tip" value="5" autocomplete="off"><span data-each="5">$5</span></label><label><input type="radio" name="tip" value="10" autocomplete="off"><span data-each="10">$10</span></label></div>
@@ -102,7 +107,7 @@
           <div class="pay-scan" data-scan hidden><svg role="img" aria-label="Code to scan with your phone"><path/></svg><p><b>On a computer?</b>Scan this with your phone to pay.</p></div>
         </div>
       </div>
-      <div class="price-note is-plain" data-reveal><h2>Haven&#39;t booked yet?</h2><p><a href="/contact">Contact us</a> first so we can make sure we&#39;re free on your dates.</p></div>
+      <div class="price-note is-plain" data-unbooked data-reveal><h2>Haven&#39;t booked yet?</h2><p><a href="/contact">Contact us</a> first so we can make sure we&#39;re free on your dates.</p></div>
     </section>
   </main>
   <footer class="site-footer">

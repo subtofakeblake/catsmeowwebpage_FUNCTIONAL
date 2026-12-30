@@ -168,6 +168,16 @@ th:first-child, td:first-child { text-align: left; }
 .empty h2 { margin-bottom: 6px; font-size: 1.3rem; }
 .empty p { max-width: 58ch; color: var(--ink-2); }
 .empty .btn { margin-top: 16px; }
+.paylink-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; align-items: start; }
+.paylink-cols .panel { margin: 0; }
+.paylink-cols .panel > .f:last-child { margin-bottom: 0; }
+.paylink-cols .tabs { justify-self: start; }
+.paylink-days { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 12px; }
+.paylink-days input { min-height: 46px; }
+.paylink { display: grid; gap: 12px; justify-items: start; }
+.paylink h2 { font-size: 1.7rem; }
+.paylink-url { width: 100%; padding: 12px 16px; border: 2px solid var(--line-2); border-radius: 14px; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
+.paylink-do { display: flex; flex-wrap: wrap; gap: 10px; }
 .set { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 14px 20px; }
 .set dt { font-weight: 600; }
 .set dd { margin: 0; overflow-wrap: anywhere; }

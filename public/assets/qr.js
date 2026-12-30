@@ -1,8 +1,8 @@
-/* Draws a QR code for a short web address (up to 42 letters). Only the Pay page loads this. */
+/* Draws a QR code for a short web address (up to 78 letters). Only the Pay page loads this. */
 globalThis.CMQR = (address) => {
-  const SIZE = 29, DATA = 44, FIX = 26; // the 29 by 29 kind, readable with about 15% of it covered
+  const SIZE = 33, DATA = 80, FIX = 20; // the 33 by 33 kind, readable with about 7% of it covered
   const bytes = new TextEncoder().encode(address);
-  if (bytes.length > 42) return null;
+  if (bytes.length > 78) return null;
 
   // The address as numbers, padded to a fixed length.
   const bin = (n) => n.toString(2).padStart(8, "0");
@@ -40,10 +40,10 @@ globalThis.CMQR = (address) => {
     }
   };
   for (const [r, c] of [[0, 0], [0, SIZE - 7], [SIZE - 7, 0]]) square(r, c, 7, (d) => d !== 2);
-  square(20, 20, 5, (d) => d !== 1);
+  square(24, 24, 5, (d) => d !== 1);
   for (let i = 8; i < SIZE - 8; i++) grid[6][i] = grid[i][6] = i % 2 === 0;
   grid[SIZE - 8][8] = true;
-  [..."101010000010010"].forEach((b, i) => {
+  [..."111011111000100"].forEach((b, i) => {
     const on = b === "1";
     if (i < 8) grid[8][i < 6 ? i : i + 1] = on; else grid[i === 8 ? 7 : 14 - i][8] = on;
     if (i < 7) grid[SIZE - 1 - i][8] = on; else grid[8][SIZE - 15 + i] = on;

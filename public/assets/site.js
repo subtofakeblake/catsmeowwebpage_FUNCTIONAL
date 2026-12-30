@@ -427,8 +427,8 @@
     const { venmo } = pay.dataset, price = Math.round(pay.dataset.price * 100); // in cents, so every total is exact
     const box = $("[data-visits]", pay), go = $("[data-pay-link]", pay), scan = $("[data-scan]", pay), hold = $(".tag-hold", pay), total = $("[data-total]", pay), tipLine = $("[data-tip-line]", pay);
     const tips = $$("[name=tip]", pay), own = $("[data-own]", pay), ownBox = own && $("input", own);
-    const MOST = 99;
-    let visits = 1, each = 0, typed = 0, drawn = false; // a tip button is an amount for each visit, a custom tip is just what was typed
+    const [bookedPart, choosePart, unbooked] = ["[data-booked]", "[data-choose]", "[data-unbooked]"].map((q) => $(q));
+    let most = 99, trip = null, visits = 1, each = 0, typed = 0, drawn = false; // a tip button is an amount for each visit, a custom tip is just what was typed
     const amount = (cents) => (cents / 100).toFixed(cents % 100 ? 2 : 0);
     const draw = () => {
       const tip = each * visits + typed, sum = visits * price + tip * 100, words = `${visits} visit${visits === 1 ? "" : "s"}`;
@@ -441,8 +441,8 @@
       go.textContent = `Pay $${amount(sum)} with Venmo`;
       // "Private" keeps it out of Venmo's public feed, so nobody can see that a house is empty.
       if (venmo) go.href = `https://venmo.com/${venmo}?${new URLSearchParams({ txn: "pay", amount: (sum / 100).toFixed(2), note: `Cat sitting, ${words}${tip ? ` plus $${tip} tip` : ""}`, audience: "private" })}`;
-      $$("[data-step]", pay).forEach((b) => { b.disabled = Number(b.dataset.step) < 0 ? visits === 1 : visits === MOST; });
-      const code = globalThis.CMQR?.(`https://catsmeowhighlands.com/pay#${visits}${tip ? `t${tip}` : ""}`);
+      $$("[data-step]", pay).forEach((b) => { b.disabled = Number(b.dataset.step) < 0 ? visits === 1 : visits === most; });
+      const code = globalThis.CMQR?.(`https://catsmeowhighlands.com/pay#${trip ? CMNumbers.booking.write(trip) : visits}${tip ? `t${tip}` : ""}`);
       if (code) {
         $("svg", scan).setAttribute("viewBox", `0 0 ${code.size} ${code.size}`);
         $("path", scan).setAttribute("d", code.path);
@@ -451,7 +451,7 @@
       if (drawn) Play.swingIn(hold);
       drawn = true;
     };
-    const within = (n) => Math.min(MOST, Math.max(1, n));
+    const within = (n) => Math.min(most, Math.max(1, n));
     const setVisits = (n, typing) => {
       const next = within(n);
       if (typing && next === visits) return;
@@ -488,9 +488,20 @@
     ownBox?.addEventListener("blur", () => { ownBox.value = typed || ""; });
 
     // catsmeowhighlands.com/pay#3 starts at 3 visits. The scan code adds the whole tip: #3t15 is $15.
+    // Links made in Admin have the dates too (see numbers.js), and then the number of visits is already set.
     const follow = () => {
-      const [, n, extra] = location.hash.match(/^#(\d+)(?:t(\d{1,5}))?/) || [];
+      const [, n, extra] = location.hash.match(/^#(\d+)(?:-[\d-]+)?(?:t(\d{1,5}))?/) || [];
       if (!n) return false;
+      trip = CMNumbers.booking.read(location.hash);
+      most = trip ? 999 : 99;
+      bookedPart.hidden = !trip;
+      choosePart.hidden = unbooked.hidden = !!trip;
+      if (trip) {
+        $("dt", bookedPart).textContent = trip.from === trip.to ? "Date" : "Dates";
+        $("[data-dates]", bookedPart).textContent = CMNumbers.booking.dates(trip.from, trip.to);
+        $("[data-per-day]", bookedPart).textContent = `${trip.each} visit${trip.each === 1 ? "" : "s"}`;
+        $("[data-in-all]", bookedPart).textContent = trip.visits;
+      }
       if (own) {
         const tip = Number(extra) || 0, pick = tips.find((t) => (tip ? t.value * within(n) === tip : !t.value)) || tips.find((t) => t.value === "own");
         pick.checked = true;

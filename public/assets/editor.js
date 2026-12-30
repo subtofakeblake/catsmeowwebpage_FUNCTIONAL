@@ -259,7 +259,7 @@ const PANELS = [
     { title: "Form", fields: [text("contact.button", "Button"), text("site.formEndpoint", "Formspree address", "Where messages are sent. Leave it alone unless you make a new Formspree form.")] },
     TAB("contact"),
   ] },
-  { id: "pay", label: "Pay", note: "This page isn't in the menu. Send people the link once you've agreed on dates.", groups: [
+  { id: "pay", label: "Pay", note: "This page isn't in the menu. Once you've agreed on dates, make someone a link in Admin, under Payment link.", groups: [
     { title: "Where the money goes", fields: [{ type: "venmo", path: "pay.venmo", label: "Venmo business name" }] },
     { title: "Tips", fields: [text("pay.tips", "Tip choices", "Whole dollars for 1 visit, up to 4 amounts, with commas between them. They go up with each visit, so $2 becomes $6 for 3 visits. Leave it empty for no tips. Keep Tipping off in Venmo's own settings, or people get asked twice.")] },
     { title: "Top of the page", fields: [text("pay.heading", "Headline"), area("pay.intro", "Intro")] },
@@ -315,6 +315,7 @@ const slide = (box) => {
 };
 const buildApp = () => {
   document.title = "Site editor: The Cat's Meow";
+  trip = { from: "", to: "", each: 1, visits: 0 };
   ui = {};
   ui.tabs = h("div", { class: "tabs", role: "tablist", "aria-label": "Editor sections" }, h("i"),
     ...[["edit", "Site editor"], ["admin", "Admin"]].map(([id, label]) => h("button", { type: "button", role: "tab", "data-view": id, onclick: () => { view = id; drawView(); } }, label)));
@@ -726,7 +727,7 @@ const waitForLive = async (version) => {
 addEventListener("beforeunload", (e) => { if (content && Object.keys(photos).includes(content.about.photo) && dirty()) e.preventDefault(); });
 
 /* ==================== Admin ==================== */
-const SECTIONS = [["analytics", "Analytics"], ["history", "History"], ["key", "Key and setup"]];
+const SECTIONS = [["analytics", "Analytics"], ["paylink", "Payment link"], ["history", "History"], ["key", "Key and setup"]];
 const buildAdmin = () => {
   ui.nav = h("nav", { class: "side", "aria-label": "Admin" }, SECTIONS.map(([id, label]) => h("button", { type: "button", "data-section": id, onclick: () => { section = id; drawAdmin(); } }, label)));
   ui.main = h("div", { class: "admin-in" });
@@ -735,7 +736,7 @@ const buildAdmin = () => {
 };
 const drawAdmin = () => {
   ui.nav.querySelectorAll("button").forEach((b) => b.setAttribute("aria-current", String(b.dataset.section === section)));
-  ({ analytics: drawAnalytics, history: drawHistory, key: drawKey })[section]();
+  ({ analytics: drawAnalytics, paylink: drawPayLink, history: drawHistory, key: drawKey })[section]();
 };
 const adminHead = (title, ...right) => h("div", { class: "admin-head" }, h("h1", {}, title), ...right);
 const empty = (title, body, ...more) => h("div", { class: "empty" }, h("h2", {}, title), h("p", {}, body), ...more);
@@ -836,6 +837,65 @@ const lineChart = (list, id) => {
   };
   new ResizeObserver(draw).observe(box);
   return box;
+};
+
+/* ---------- Payment link ---------- */
+// The dates only ever live in the link itself. Nothing here is saved or published.
+let trip = null; // visits is 0 until someone types their own number
+const drawPayLink = () => {
+  const venmo = R.venmoName(base.pay.venmo), price = R.visitPrice(base), B = N.booking;
+  const out = h("section", { class: "panel paylink", "aria-live": "polite" }), hint = h("p", { class: "hint" });
+  const visits = h("input", { type: "text", id: "trip-visits", inputmode: "numeric", autocomplete: "off", placeholder: "0", oninput: () => {
+    visits.value = visits.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, 3);
+    trip.visits = Number(visits.value);
+    show();
+  }, onblur: () => show() });
+  const day = (k, label) => h("div", { class: "f" }, h("label", { for: `trip-${k}` }, label), h("input", { type: "date", id: `trip-${k}`, value: trip[k], onchange: (e) => {
+    trip[k] = e.target.value;
+    if (k === "from" && trip.from && (!trip.to || trip.to < trip.from)) last.value = trip.to = trip.from;
+    show();
+  } }));
+  const first = day("from", "First day"), lastBox = day("to", "Last day"), last = lastBox.querySelector("input");
+  const each = h("div", { class: "tabs", role: "tablist", "aria-label": "Visits each day" }, h("i"), [1, 2].map((n) => h("button", { type: "button", role: "tab", "aria-selected": String(trip.each === n), onclick: () => {
+    trip.each = n;
+    each.querySelectorAll("button").forEach((b, i) => b.setAttribute("aria-selected", String(i + 1 === n)));
+    slide(each);
+    show();
+  } }, `${n} a day`)));
+  const show = () => {
+    const long = trip.from && trip.to ? B.days(trip.from, trip.to) : 0, normal = long > 0 ? long * trip.each : 0, total = trip.visits || normal;
+    if (document.activeElement !== visits || !trip.visits) visits.value = total || "";
+    const sum = `${long} day${long === 1 ? "" : "s"} with ${trip.each} a day`;
+    hint.replaceChildren(...(!normal ? ["Fills in from the dates. You can change it."]
+      : total === normal ? [`${sum}. Change it if they owe a different number.`]
+      : [`${sum} is normally ${normal}. `, h("button", { type: "button", class: "as-link", onclick: () => { trip.visits = 0; visits.value = ""; show(); } }, `Use ${normal}`)]));
+    if (!venmo || !price) {
+      return out.replaceChildren(h("h2", {}, "Your Pay page is off"), h("p", { class: "hint" }, venmo ? NO_PRICE : "Add a Venmo name and publish it first, or these links won't let anyone pay."),
+        h("button", { type: "button", class: "btn btn-line", onclick: () => { view = "edit"; drawView(); openPanel("pay"); } }, "Open Pay settings"));
+    }
+    const wrong = !trip.from || !trip.to ? "Pick the first and last day to get a link." : !(long > 0) ? "The last day is before the first day." : long > 366 || total > 999 ? "That's too long for one link. Split it into two." : "";
+    if (wrong) return out.replaceChildren(h("p", { class: "hint" }, wrong));
+    const tail = `pay#${B.write({ ...trip, visits: total })}`, cost = total * price;
+    const address = `https://catsmeowhighlands.com/${tail}`;
+    out.replaceChildren(
+      h("h2", {}, `$${Number.isInteger(cost) ? cost : cost.toFixed(2)} for ${total} visit${total === 1 ? "" : "s"}`),
+      h("p", { class: "hint" }, `${B.dates(trip.from, trip.to)}, ${trip.each} visit${trip.each === 1 ? "" : "s"} a day. They can add a tip.`),
+      h("p", { class: "paylink-url" }, address),
+      h("div", { class: "paylink-do" },
+        h("button", { type: "button", class: "btn btn-main", onclick: async () => {
+          try { await navigator.clipboard.writeText(address); toast("Link copied"); } catch { toast("Your browser blocked copying. Click the link above and copy it."); }
+        } }, "Copy link"),
+        h("a", { class: "btn btn-line", href: `/${tail}`, target: "_blank", rel: "noopener" }, "See what they see")),
+      h("p", { class: "hint" }, "Only send it to them, because it shows the days they're away. It isn't saved here."));
+  };
+  ui.main.replaceChildren(adminHead("Payment link"), h("p", { class: "lead" }, "Put in someone's dates and send them the link. They see the dates, the visits and what they owe."),
+    h("div", { class: "paylink-cols" },
+      h("section", { class: "panel" }, h("div", { class: "paylink-days" }, first, lastBox),
+        h("div", { class: "f" }, h("span", { class: "f-label" }, "Visits each day"), each),
+        h("div", { class: "f" }, h("label", { for: "trip-visits" }, "Visits they owe"), visits, hint)),
+      out));
+  slide(each);
+  show();
 };
 
 /* ---------- History ---------- */

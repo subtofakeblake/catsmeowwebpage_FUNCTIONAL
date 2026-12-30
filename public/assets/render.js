@@ -84,7 +84,7 @@
       </svg>`;
 
   const YARN = `<svg class="yarn-thread" data-thread aria-hidden="true"><path/></svg>
-      <div class="yarn" data-yarn aria-hidden="true"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="var(--pink)" stroke="var(--ink)" stroke-width="6"/><path d="M9 40C30 16 62 10 86 26M6 56C30 28 68 20 94 42M14 74C34 46 66 34 95 58" /><path d="M34 90C28 74 34 58 50 48M50 95C42 78 48 62 66 52M68 91C62 80 66 68 80 60"/></svg></div>`;
+      <div class="yarn" data-yarn aria-hidden="true"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="var(--pink)" stroke="none"/><path d="M9.6 28A22 22 0 0 1 4.5 56.9M19.2 15.8A37 37 0 0 1 9.4 71.6M32 7.7A52 52 0 0 1 18.6 83.6M47.7 4.1A67 67 0 0 1 32.1 92.4M66.1 6.9A82 82 0 0 1 50.4 96"/><path d="M94.3 62.5A54 54 0 0 1 42.2 4.7A46 46 0 0 0 14.9 20.2A82 82 0 0 0 75.9 88A46 46 0 0 0 94.3 62.5z" fill="var(--pink)" stroke="none"/><path d="M94.3 62.5A54 54 0 0 1 42.2 4.7M91.7 69.4A61 61 0 0 1 35.1 6.5M87.9 76A68 68 0 0 1 28.1 9.6M82.7 82.3A75 75 0 0 1 21.3 14.1M75.9 88A82 82 0 0 1 14.9 20.2"/><path d="M19.1 84.1A56 56 0 0 1 95.6 56.3A46 46 0 0 0 86.4 21.9A86 86 0 0 0 4 51.8A46 46 0 0 0 19.1 84.1z" fill="#f8c3bf" stroke="none"/><path d="M19.1 84.1A56 56 0 0 1 95.6 56.3M12 75.9A66 66 0 0 1 95.8 45.4M6.6 65.3A76 76 0 0 1 93.1 33.8M4 51.8A86 86 0 0 1 86.4 21.9"/><circle cx="50" cy="50" r="46" stroke="var(--ink)" stroke-width="6"/></svg></div>`;
 
   const NIGHT_CAT = `<svg class="night-cat" data-cat viewBox="0 0 520 250" aria-hidden="true"><g data-cat-head>
         <path d="M20 250c18-84 48-128 78-150L88 22C86 4 100-2 114 8l66 46c50-14 110-14 160 0l66-46c14-10 28-4 26 14l-10 78c30 22 60 66 78 150z" fill="var(--ink)"/>
@@ -305,8 +305,13 @@
         <span class="strap" aria-hidden="true"></span>
         <div class="plan"><div class="tag-hold" data-reveal><div class="tag" data-tag><span class="tag-ring" aria-hidden="true"></span><p class="tag-disc" role="status"><b data-total>$${price}</b><span data-count>1 visit</span><span data-tip-line hidden></span></p></div></div></div>
         <div class="pay-form" data-reveal>
-          <h2 id="pay-visits">How many visits?</h2>
-          <div class="steps"><button type="button" data-step="-1" aria-label="One less visit"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><input data-visits inputmode="numeric" maxlength="2" autocomplete="off" value="1" aria-labelledby="pay-visits"><button type="button" data-step="1" aria-label="One more visit"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><span>$${price} each</span></div>
+          <div class="pay-part" data-booked hidden>
+            <h2>Your visits</h2>
+            <dl class="booked"><div><dt>Dates</dt><dd data-dates></dd></div><div><dt>Each day</dt><dd data-per-day></dd></div><div><dt>Visits</dt><dd><span data-in-all></span> at $${price} each</dd></div></dl>
+            <p class="pay-small">Something not right? <a href="/contact">Contact us</a> before you pay.</p>
+          </div>
+          <div class="pay-part" data-choose><h2 id="pay-visits">How many visits?</h2>
+          <div class="steps"><button type="button" data-step="-1" aria-label="One less visit"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><input data-visits inputmode="numeric" maxlength="2" autocomplete="off" value="1" aria-labelledby="pay-visits"><button type="button" data-step="1" aria-label="One more visit"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><span>$${price} each</span></div></div>
           ${tips.length ? `<fieldset class="tips">
             <legend${mark("pay.tips")}>Add a tip?</legend>
             <div class="tip-row">${tips.map((t) => `<label><input type="radio" name="tip" value="${t}" autocomplete="off"><span data-each="${t}">$${t}</span></label>`).join("")}</div>
@@ -318,7 +323,7 @@
           <div class="pay-scan" data-scan hidden><svg role="img" aria-label="Code to scan with your phone"><path/></svg><p><b>On a computer?</b>Scan this with your phone to pay.</p></div>
         </div>
       </div>
-      <div class="price-note is-plain" data-reveal>${el("h2", "pay.note.title")}${el("p", "pay.note.text")}</div>
+      <div class="price-note is-plain" data-unbooked data-reveal>${el("h2", "pay.note.title")}${el("p", "pay.note.text")}</div>
     </section>` : ""),
     };
 

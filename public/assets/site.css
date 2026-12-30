@@ -149,8 +149,8 @@ h2 { font-size: clamp(2.2rem, 4.2vw, 3.6rem); }
 .yarn { --size: 84px; position: absolute; z-index: 6; left: 0; bottom: 0; width: var(--size); height: var(--size); border-radius: 50%; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; visibility: hidden; will-change: transform; }
 .yarn.is-ready { visibility: visible; }
 .yarn.is-held { cursor: grabbing; }
-.yarn svg { width: 100%; height: 100%; pointer-events: none; }
-.yarn path { fill: none; stroke: #c9716b; stroke-width: 4; stroke-linecap: round; }
+/* Bundles of strands wrapped over each other. Every strand ends on the outline, which is drawn last. */
+.yarn svg { width: 100%; height: 100%; pointer-events: none; fill: none; stroke: #c9716b; stroke-width: 3.6; stroke-linecap: round; }
 .yarn-thread { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; max-width: none; overflow: visible; pointer-events: none; }
 .yarn-thread path { fill: none; stroke: #e58f89; stroke-width: 4; stroke-linecap: round; }
 
@@ -274,6 +274,11 @@ strong { font-weight: 650; }
 .pay .tag-disc span { font-size: 1.35rem; }
 .pay-form { display: grid; justify-items: start; gap: 22px; padding-top: 96px; }
 .pay-form h2 { font-size: clamp(1.9rem, 2.8vw, 2.5rem); }
+.pay-part { display: grid; justify-items: start; gap: 22px; width: 100%; }
+.booked { width: min(100%, 430px); margin: 0; border-top: 1px solid var(--line); }
+.booked div { display: flex; justify-content: space-between; gap: 20px; padding: 13px 0; border-bottom: 1px solid var(--line); }
+.booked dt { color: var(--ink-2); }
+.booked dd { margin: 0; font-weight: 600; text-align: right; }
 .steps { display: flex; align-items: center; gap: 12px; }
 .steps button { display: grid; place-items: center; width: 60px; height: 60px; border: 2px solid var(--line-2); border-radius: 50%; background: #fff; cursor: pointer; transition: border-color .25s, transform .4s var(--out), opacity .25s; -webkit-tap-highlight-color: transparent; }
 .steps button:hover:not(:disabled) { border-color: var(--ink); }
@@ -302,7 +307,7 @@ strong { font-weight: 650; }
 .pay-form .btn { min-height: 62px; padding-inline: 34px; font-size: 1.12rem; }
 .pay-small { margin-top: -10px; color: var(--ink-3); font-size: .95rem; }
 .pay-scan { display: flex; align-items: center; gap: 14px; width: min(100%, 430px); margin-top: 8px; padding-top: 26px; border-top: 1px solid var(--line); color: var(--ink-2); }
-.pay-scan svg { flex: none; width: 128px; height: 128px; margin-left: -12px; background: #fff; fill: var(--ink); shape-rendering: crispEdges; }
+.pay-scan svg { flex: none; width: 144px; height: 144px; margin-left: -14px; background: #fff; fill: var(--ink); shape-rendering: crispEdges; }
 .pay-scan b { display: block; color: var(--ink); font-weight: 600; }
 
 /* ---------- Reviews ---------- */
@@ -489,6 +494,7 @@ strong { font-weight: 650; }
   .pay .tag-disc b { font-size: calc(3.6rem * var(--fit, 1)); }
   .pay .tag-disc span { font-size: 1.2rem; }
   .pay-form { justify-items: center; padding-top: 0; }
+  .pay-part { justify-items: center; }
   .tips legend { width: 100%; text-align: center; }
   .pay-form .btn { width: 100%; }
   .pay-scan { display: none; }

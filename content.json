@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-29T22:02:23.720Z",
+  "updated": "2026-12-30T00:19:52.051Z",
   "site": {
     "name": "The Cat's Meow",
     "footer": "The Cat's Meow Highlands. All rights reserved.",
@@ -129,7 +129,7 @@
     "tab": "Pay for Your Visits",
     "heading": "Pay for Your Visits",
     "intro": "Already picked your dates with us? You can pay right here.",
-    "venmo": "",
+    "venmo": "@snackstop",
     "note": {
       "title": "Haven't booked yet?",
       "text": "[Contact us](/contact) first so we can make sure we're free on your dates."

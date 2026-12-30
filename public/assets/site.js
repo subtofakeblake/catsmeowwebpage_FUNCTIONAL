@@ -417,6 +417,53 @@
     sizes.observe(row);
   };
 
+  /* ---------- Pay page: the total follows the number of visits, and Venmo opens with it filled in ---------- */
+  let followLink = null;
+  addEventListener("hashchange", () => followLink?.());
+  const setupPay = () => {
+    const pay = $("[data-pay]");
+    followLink = null;
+    if (!pay) return;
+    const { venmo, price } = pay.dataset, box = $("[data-visits]", pay), go = $("[data-pay-link]", pay), scan = $("[data-scan]", pay), hold = $(".tag-hold", pay);
+    const MOST = 99;
+    let visits = 0;
+    const show = (n, keepText) => {
+      const first = !visits;
+      if (n === visits && keepText) return;
+      visits = Math.min(MOST, Math.max(1, n));
+      const total = visits * price, money = `$${Number.isInteger(total) ? total : total.toFixed(2)}`, words = `${visits} visit${visits === 1 ? "" : "s"}`;
+      if (!keepText) box.value = visits;
+      $("[data-total]", pay).textContent = money;
+      $("[data-count]", pay).textContent = words;
+      go.textContent = `Pay ${money} with Venmo`;
+      // "Private" keeps it out of Venmo's public feed, so nobody can see that a house is empty.
+      if (venmo) go.href = `https://venmo.com/${venmo}?${new URLSearchParams({ txn: "pay", amount: total.toFixed(2), note: `Cat sitting, ${words}`, audience: "private" })}`;
+      $$("[data-step]", pay).forEach((b) => { b.disabled = Number(b.dataset.step) < 0 ? visits === 1 : visits === MOST; });
+      const code = globalThis.CMQR?.(`https://catsmeowhighlands.com/pay#${visits}`);
+      if (code) {
+        $("svg", scan).setAttribute("viewBox", `0 0 ${code.size} ${code.size}`);
+        $("path", scan).setAttribute("d", code.path);
+        scan.hidden = false;
+      }
+      if (!first) Play.swingIn(hold);
+    };
+    $$("[data-step]", pay).forEach((b) => b.addEventListener("click", () => show(visits + Number(b.dataset.step))));
+    box.addEventListener("focus", () => box.select());
+    box.addEventListener("input", () => {
+      box.value = box.value.replace(/\D/g, "");
+      if (Number(box.value)) show(Number(box.value), true);
+    });
+    box.addEventListener("blur", () => { box.value = visits; });
+    box.addEventListener("keydown", (e) => {
+      const by = { ArrowUp: 1, ArrowDown: -1 }[e.key];
+      if (by) { e.preventDefault(); show(visits + by); }
+    });
+    // catsmeowhighlands.com/pay#3 starts at 3 visits
+    const asked = () => parseInt(location.hash.slice(1), 10) || 0;
+    show(asked() || 1);
+    followLink = () => { if (asked()) show(asked()); };
+  };
+
   /* ---------- Everything inside the page. The editor's preview calls this again after each change. ---------- */
   let revealer, reviewsUp;
   const mount = () => {
@@ -427,6 +474,7 @@
     reviewsUp = showReviews();
     setupReviewForm();
     setupContact();
+    setupPay();
     if (isPreview || still.matches || !("IntersectionObserver" in window)) return;
     revealer?.disconnect();
     revealer = new IntersectionObserver((entries) => entries.forEach((e) => {
@@ -457,6 +505,7 @@
     const HOUR = 36e5, FRESH = 6e4;
     const keyOf = (path) => path.replace(/(index)?(\.html)?\/?$/, "") || "/";
     const known = new Set($$(".site-header a").map((a) => keyOf(a.pathname)));
+    if (document.body.dataset.page === "pay") known.add("/pay");
     const pages = new Map(), kept = [];
     let now = keyOf(location.pathname), turn = 0, entry = 0, entries = 0, shown = 0;
     const spots = new Map(); // how far down each step of the history was

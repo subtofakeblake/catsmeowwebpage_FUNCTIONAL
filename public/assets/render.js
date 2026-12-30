@@ -10,8 +10,25 @@
     { id: "services", file: "services.html", href: "/services", nav: "Services", icon: "clipboard" },
     { id: "pricing", file: "pricing.html", href: "/pricing", nav: "Pricing", icon: "dollar" },
     { id: "reviews", file: "reviews.html", href: "/reviews", nav: "Reviews", icon: "star" },
-    { id: "contact", file: "contact.html", href: "/contact", nav: null },
+    { id: "contact", file: "contact.html", href: "/contact", nav: null, name: "Contact" },
+    { id: "pay", file: "pay.html", href: "/pay", nav: null, name: "Pay", unlisted: true }, // only for people who get the link
   ];
+
+  // The Pay page's first wording, for versions of the site from before it existed.
+  const PAY = {
+    tab: "Pay for Your Visits",
+    heading: "Pay for Your Visits",
+    intro: "Already picked your dates with us? You can pay right here.",
+    venmo: "",
+    note: { title: "Haven't booked yet?", text: "[Contact us](/contact) first so we can make sure we're free on your dates." },
+  };
+  // Takes a Venmo name however it was pasted (@name, or a link to the profile) and gives back just the name.
+  const venmoName = (raw) => {
+    const name = String(raw ?? "").trim().match(/^(?:(?:https?:\/\/)?(?:www\.|account\.)?venmo\.com\/(?:u\/)?)?@?([\w-]{3,30})\/?(?:\?.*)?$/i)?.[1];
+    return name && !/^(code|business|venmo)$/i.test(name) ? name : "";
+  };
+  // The price of one visit comes from the Pricing page, so it only has to be changed there.
+  const visitPrice = (c) => Number(c.pricing.plans.map((p) => String(p.price).match(/\$\s*(\d+(?:\.\d{1,2})?)\s*(?:\/|per)\s*visit/i)?.[1]).find(Boolean)) || 0;
 
   const esc = (s) =>
     String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -72,7 +89,7 @@
       </g></svg>`;
 
   function create(content, opts = {}) {
-    const c = content;
+    const c = { ...content, pay: { ...PAY, ...content.pay } };
     const now = opts.now || new Date();
     const at = (path) => path.split(".").reduce((o, k) => o?.[k], c);
     // In the editor's preview every piece of text carries its path, so a click can find its field.
@@ -129,17 +146,20 @@
         </div>`}
         <div class="footer-row">
           <p>&copy; <span data-year>${N.year(now)}</span> <span${mark("site.footer")}>${text("site.footer")}</span></p>
-          <nav aria-label="Footer">${PAGES.map((p) => `<a href="${p.href}">${p.nav || "Contact"}</a>`).join("")}</nav>
+          <nav aria-label="Footer">${PAGES.filter((p) => !p.unlisted).map((p) => `<a href="${p.href}">${p.nav || p.name}</a>`).join("")}</nav>
         </div>
       </div>
     </div>
   </footer>`;
 
+    const venmo = venmoName(c.pay.venmo), price = visitPrice(c);
+    const canPay = opts.preview || (venmo && price);
+
     const band = (page) => `<section class="band band-${page.id}">
       <div class="wrap">
         <div class="band-copy">
           ${el("h1", `${page.id}.heading`)}
-          ${el("p", `${page.id}.intro`, "lede")}
+          ${page.id === "pay" && !canPay ? `<p class="lede">You can't pay online yet. <a href="/contact">Contact us</a> and we'll help.</p>` : el("p", `${page.id}.intro`, "lede")}
         </div>
       </div>
       ${CAT}
@@ -272,6 +292,21 @@
         <button type="submit" class="btn btn-dark"><span${mark("contact.button")}>${text("contact.button")}</span>${ICONS.arrow}</button>
       </form>
     </section>`,
+
+      pay: () => (canPay ? `<section class="section wrap">
+      <div class="collar pay" style="--n:2" data-pay data-venmo="${esc(venmo)}" data-price="${price}">
+        <span class="strap" aria-hidden="true"></span>
+        <div class="plan"><div class="tag-hold" data-reveal><div class="tag" data-tag><span class="tag-ring" aria-hidden="true"></span><p class="tag-disc" role="status"><b data-total>$${price}</b><span data-count>1 visit</span></p></div></div></div>
+        <div class="pay-form" data-reveal>
+          <h2 id="pay-visits">How many visits?</h2>
+          <div class="steps"><button type="button" data-step="-1" aria-label="One less visit"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><input data-visits inputmode="numeric" maxlength="2" autocomplete="off" value="1" aria-labelledby="pay-visits"><button type="button" data-step="1" aria-label="One more visit"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><span>$${price} each</span></div>
+          <a class="btn btn-dark" data-pay-link href="${venmo ? `https://venmo.com/${venmo}` : "#"}"${mark("pay.venmo")}>Pay with Venmo</a>
+          <p class="pay-small">You'll finish paying in Venmo.</p>
+          <div class="pay-scan" data-scan hidden><svg role="img" aria-label="Code to scan with your phone"><path/></svg><p><b>On a computer?</b>Scan this with your phone to pay.</p></div>
+        </div>
+      </div>
+      <div class="price-note is-plain" data-reveal>${el("h2", "pay.note.title")}${el("p", "pay.note.text")}</div>
+    </section>` : ""),
     };
 
     const page = (id) => {
@@ -289,7 +324,7 @@
   <meta name="color-scheme" content="only light">
   <meta name="theme-color" content="#ffc93c">
   <meta name="cm-version" content="${esc(c.updated)}">
-  <link rel="canonical" href="${url}">
+  ${p.unlisted ? '<meta name="robots" content="noindex">\n  ' : ""}<link rel="canonical" href="${url}">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="${esc(c.site.name)}">
   <meta property="og:title" content="${title}">
@@ -306,7 +341,7 @@
   <link rel="stylesheet" href="assets/site.css">
   <script src="assets/numbers.js" defer></script>
   <script src="assets/reviews.js" defer></script>
-  <script src="assets/play.js" defer></script>
+  <script src="assets/play.js" defer></script>${id === "pay" ? '\n  <script src="assets/qr.js" defer></script>' : ""}
   <script src="assets/site.js" defer></script>
 </head>
 <body data-page="${id}">
@@ -326,5 +361,5 @@
     return { page, text, all: () => Object.fromEntries(PAGES.map((p) => [p.file, page(p.id)])) };
   }
 
-  globalThis.CMRender = { PAGES, create, plain };
+  globalThis.CMRender = { PAGES, PAY, create, plain, venmoName, visitPrice };
 })();

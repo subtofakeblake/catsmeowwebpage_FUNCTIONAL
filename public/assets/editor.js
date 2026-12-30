@@ -169,7 +169,7 @@ const contentAt = async (ref) => tidy(JSON.parse(await gh(`${REPO}/contents/cont
 let ages = {};
 const liveAge = (name) => ages[name.trim().toLowerCase()];
 const withAges = (c) => { for (const p of c.numbers.people) p.age = liveAge(p.name) ?? p.age; return c; };
-const tidy = (c) => { c.reviews.dates ||= {}; return withAges(c); }; // versions from before review dates don't have any
+const tidy = (c) => { c.reviews.dates ||= {}; c.pay ||= clone(R.PAY); return withAges(c); }; // older versions don't have these yet
 
 const loadSite = async () => {
   ages = await fetch("/api/ages", { cache: "no-store" }).then((r) => r.json()).catch(() => ({}));
@@ -259,6 +259,12 @@ const PANELS = [
     { title: "Form", fields: [text("contact.button", "Button"), text("site.formEndpoint", "Formspree address", "Where messages are sent. Leave it alone unless you make a new Formspree form.")] },
     TAB("contact"),
   ] },
+  { id: "pay", label: "Pay", note: "This page isn't in the menu. Send people the link once you've agreed on dates.", groups: [
+    { title: "Where the money goes", fields: [{ type: "venmo", path: "pay.venmo", label: "Venmo business name" }] },
+    { title: "Top of the page", fields: [text("pay.heading", "Headline"), area("pay.intro", "Intro")] },
+    { title: "Note at the bottom", fields: [text("pay.note.title", "Title"), rich("pay.note.text", "Details")] },
+    { title: "Browser tab", fields: [text("pay.tab", "Tab title")] },
+  ] },
   { id: "every", label: "Every page", groups: [
     { title: "Every page", fields: [text("site.name", "Name at the top"), text("site.bookLabel", "Button at the top"), text("site.footer", "Line at the bottom", "The © and the year are added for you.")] },
   ] },
@@ -278,6 +284,7 @@ const panelDirty = (p) => (prefixes[p.id] || [p.id]).some((k) => {
 const changes = () => {
   return PANELS.filter(panelDirty).map((p) => p.label);
 };
+const NO_PRICE = "The Pay page gets its price from Pricing, so one of your prices has to say something like $15 per visit.";
 const problems = () => {
   const out = [];
   const names = new Set(content.numbers.people.map((p) => p.name.trim().toLowerCase()));
@@ -288,6 +295,8 @@ const problems = () => {
   if (!/^\d{4}$/.test(String(content.numbers.since)) || N.years(content.numbers.since) < 0) out.push("About: check the year you started cat sitting.");
   for (const [, name] of JSON.stringify(content).matchAll(/\{age:([^}"]*)\}/g)) if (!names.has(name.trim().toLowerCase())) out.push(`About: {age:${name}} doesn't match anyone's name.`);
   if (!/^https:\/\//.test(content.site.formEndpoint)) out.push("Contact: the Formspree address has to start with https://");
+  if (content.pay.venmo.trim() && !R.venmoName(content.pay.venmo)) out.push("Pay: that doesn't look like a Venmo name.");
+  else if (content.pay.venmo.trim() && !R.visitPrice(content)) out.push(`Pay: ${NO_PRICE}`);
   for (const p of PANELS) if (content[p.id] && (!content[p.id].heading?.trim() || !content[p.id].tab?.trim())) out.push(`${p.label}: the headline and tab title can't be empty.`);
   return [...new Set(out)];
 };
@@ -403,6 +412,12 @@ function field(f, path) {
     } else if (f.type === "rich" && /\{(age:|years|year)/.test(v)) {
       const shown = new DOMParser().parseFromString(R.create(content).text(path), "text/html").body.textContent;
       hint.append("The parts in { } fill themselves in. Shows as: ", h("b", {}, shown));
+    } else if (f.type === "venmo") {
+      const name = R.venmoName(v), price = R.visitPrice(content);
+      if (!v.trim()) hint.append("The page stays off until this is filled in. Use the name on your parent's Venmo business profile, like @The-Cats-Meow. Venmo doesn't let teen accounts get paid for services.");
+      else if (!name) hint.append("That doesn't look like a Venmo name. It starts with an @ on the business profile.");
+      else if (!price) hint.append(NO_PRICE);
+      else hint.append("Payments go to ", h("a", { href: `https://account.venmo.com/u/${name}`, target: "_blank", rel: "noopener" }, `@${name}`), `, $${price} a visit. Open it and check that it's the right one. Your page is `, h("b", {}, "catsmeowhighlands.com/pay"), ", or add #3 to the end to start at 3 visits.");
     } else if (f.hint) hint.append(f.hint);
     hint.hidden = !hint.childNodes.length;
   };
@@ -758,7 +773,7 @@ const analytics = (s) => {
     return h("button", { type: "button", class: "tile", "aria-pressed": String(metric === id), onclick: () => { metric = id; drawAnalyticsAgain(); } },
       h("span", {}, label), h("b", {}, num(s.now[id])), h("small", {}, diff ? `${num(Math.abs(diff))} ${diff > 0 ? "more" : "fewer"} than the ${s.span} days before` : `Same as the ${s.span} days before`));
   }));
-  const pageName = (id) => R.PAGES.find((p) => p.id === id)?.nav || "Contact";
+  const pageName = (id) => ((p) => p?.nav || p?.name || id)(R.PAGES.find((p) => p.id === id));
   const region = new Intl.DisplayNames(["en"], { type: "region" });
   const country = (c) => { try { return region.of(c); } catch { return c; } };
   return [tiles,

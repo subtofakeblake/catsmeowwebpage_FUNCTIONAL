@@ -169,7 +169,7 @@ const contentAt = async (ref) => tidy(JSON.parse(await gh(`${REPO}/contents/cont
 let ages = {};
 const liveAge = (name) => ages[name.trim().toLowerCase()];
 const withAges = (c) => { for (const p of c.numbers.people) p.age = liveAge(p.name) ?? p.age; return c; };
-const tidy = (c) => { c.reviews.dates ||= {}; c.pay ||= clone(R.PAY); return withAges(c); }; // older versions don't have these yet
+const tidy = (c) => { c.reviews.dates ||= {}; c.pay = { ...clone(R.PAY), ...c.pay }; return withAges(c); }; // older versions don't have these yet
 
 const loadSite = async () => {
   ages = await fetch("/api/ages", { cache: "no-store" }).then((r) => r.json()).catch(() => ({}));
@@ -261,6 +261,7 @@ const PANELS = [
   ] },
   { id: "pay", label: "Pay", note: "This page isn't in the menu. Send people the link once you've agreed on dates.", groups: [
     { title: "Where the money goes", fields: [{ type: "venmo", path: "pay.venmo", label: "Venmo business name" }] },
+    { title: "Tips", fields: [text("pay.tips", "Tip choices", "Whole dollars for 1 visit, up to 4 amounts, with commas between them. They go up with each visit, so $2 becomes $6 for 3 visits. Leave it empty for no tips. Keep Tipping off in Venmo's own settings, or people get asked twice.")] },
     { title: "Top of the page", fields: [text("pay.heading", "Headline"), area("pay.intro", "Intro")] },
     { title: "Note at the bottom", fields: [text("pay.note.title", "Title"), rich("pay.note.text", "Details")] },
     { title: "Browser tab", fields: [text("pay.tab", "Tab title")] },
@@ -297,6 +298,7 @@ const problems = () => {
   if (!/^https:\/\//.test(content.site.formEndpoint)) out.push("Contact: the Formspree address has to start with https://");
   if (content.pay.venmo.trim() && !R.venmoName(content.pay.venmo)) out.push("Pay: that doesn't look like a Venmo name.");
   else if (content.pay.venmo.trim() && !R.visitPrice(content)) out.push(`Pay: ${NO_PRICE}`);
+  if (!R.tipChoices(content.pay.tips).ok) out.push("Pay: tip choices should be up to 4 whole dollar amounts with commas, like 2, 5, 10.");
   for (const p of PANELS) if (content[p.id] && (!content[p.id].heading?.trim() || !content[p.id].tab?.trim())) out.push(`${p.label}: the headline and tab title can't be empty.`);
   return [...new Set(out)];
 };

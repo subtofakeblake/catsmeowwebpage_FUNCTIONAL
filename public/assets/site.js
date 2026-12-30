@@ -424,44 +424,86 @@
     const pay = $("[data-pay]");
     followLink = null;
     if (!pay) return;
-    const { venmo, price } = pay.dataset, box = $("[data-visits]", pay), go = $("[data-pay-link]", pay), scan = $("[data-scan]", pay), hold = $(".tag-hold", pay);
+    const { venmo } = pay.dataset, price = Math.round(pay.dataset.price * 100); // in cents, so every total is exact
+    const box = $("[data-visits]", pay), go = $("[data-pay-link]", pay), scan = $("[data-scan]", pay), hold = $(".tag-hold", pay), total = $("[data-total]", pay), tipLine = $("[data-tip-line]", pay);
+    const tips = $$("[name=tip]", pay), own = $("[data-own]", pay), ownBox = own && $("input", own);
     const MOST = 99;
-    let visits = 0;
-    const show = (n, keepText) => {
-      const first = !visits;
-      if (n === visits && keepText) return;
-      visits = Math.min(MOST, Math.max(1, n));
-      const total = visits * price, money = `$${Number.isInteger(total) ? total : total.toFixed(2)}`, words = `${visits} visit${visits === 1 ? "" : "s"}`;
-      if (!keepText) box.value = visits;
-      $("[data-total]", pay).textContent = money;
+    let visits = 1, each = 0, typed = 0, drawn = false; // a tip button is an amount for each visit, a custom tip is just what was typed
+    const amount = (cents) => (cents / 100).toFixed(cents % 100 ? 2 : 0);
+    const draw = () => {
+      const tip = each * visits + typed, sum = visits * price + tip * 100, words = `${visits} visit${visits === 1 ? "" : "s"}`;
+      total.textContent = `$${amount(sum)}`;
+      total.style.setProperty("--fit", Math.min(1, 4.6 / total.textContent.replace(".", "").length).toFixed(3)); // long totals get smaller to stay on the tag
       $("[data-count]", pay).textContent = words;
-      go.textContent = `Pay ${money} with Venmo`;
+      tipLine.textContent = `+ $${tip} tip`;
+      tipLine.hidden = !tip;
+      $$("[data-each]", pay).forEach((el) => { el.textContent = `$${el.dataset.each * visits}`; });
+      go.textContent = `Pay $${amount(sum)} with Venmo`;
       // "Private" keeps it out of Venmo's public feed, so nobody can see that a house is empty.
-      if (venmo) go.href = `https://venmo.com/${venmo}?${new URLSearchParams({ txn: "pay", amount: total.toFixed(2), note: `Cat sitting, ${words}`, audience: "private" })}`;
+      if (venmo) go.href = `https://venmo.com/${venmo}?${new URLSearchParams({ txn: "pay", amount: (sum / 100).toFixed(2), note: `Cat sitting, ${words}${tip ? ` plus $${tip} tip` : ""}`, audience: "private" })}`;
       $$("[data-step]", pay).forEach((b) => { b.disabled = Number(b.dataset.step) < 0 ? visits === 1 : visits === MOST; });
-      const code = globalThis.CMQR?.(`https://catsmeowhighlands.com/pay#${visits}`);
+      const code = globalThis.CMQR?.(`https://catsmeowhighlands.com/pay#${visits}${tip ? `t${tip}` : ""}`);
       if (code) {
         $("svg", scan).setAttribute("viewBox", `0 0 ${code.size} ${code.size}`);
         $("path", scan).setAttribute("d", code.path);
         scan.hidden = false;
       }
-      if (!first) Play.swingIn(hold);
+      if (drawn) Play.swingIn(hold);
+      drawn = true;
     };
-    $$("[data-step]", pay).forEach((b) => b.addEventListener("click", () => show(visits + Number(b.dataset.step))));
+    const within = (n) => Math.min(MOST, Math.max(1, n));
+    const setVisits = (n, typing) => {
+      const next = within(n);
+      if (typing && next === visits) return;
+      visits = next;
+      if (!typing) box.value = visits;
+      draw();
+    };
+    $$("[data-step]", pay).forEach((b) => b.addEventListener("click", () => setVisits(visits + Number(b.dataset.step))));
     box.addEventListener("focus", () => box.select());
     box.addEventListener("input", () => {
       box.value = box.value.replace(/\D/g, "");
-      if (Number(box.value)) show(Number(box.value), true);
+      if (Number(box.value)) setVisits(Number(box.value), true);
     });
     box.addEventListener("blur", () => { box.value = visits; });
     box.addEventListener("keydown", (e) => {
       const by = { ArrowUp: 1, ArrowDown: -1 }[e.key];
-      if (by) { e.preventDefault(); show(visits + by); }
+      if (by) { e.preventDefault(); setVisits(visits + by); }
     });
-    // catsmeowhighlands.com/pay#3 starts at 3 visits
-    const asked = () => parseInt(location.hash.slice(1), 10) || 0;
-    show(asked() || 1);
-    followLink = () => { if (asked()) show(asked()); };
+
+    tips.forEach((t) => t.addEventListener("change", () => {
+      own.hidden = t.value !== "own";
+      each = own.hidden ? Number(t.value) : 0;
+      typed = own.hidden ? 0 : Number(ownBox.value);
+      draw();
+      if (!own.hidden) ownBox.focus();
+    }));
+    ownBox?.addEventListener("input", () => {
+      const clean = ownBox.value.replace(/[.,].*/, "").replace(/\D/g, "").slice(0, 3); // whole dollars, up to $999
+      if (clean !== ownBox.value) ownBox.value = clean;
+      if (typed === Number(clean)) return;
+      typed = Number(clean);
+      draw();
+    });
+    ownBox?.addEventListener("blur", () => { ownBox.value = typed || ""; });
+
+    // catsmeowhighlands.com/pay#3 starts at 3 visits. The scan code adds the whole tip: #3t15 is $15.
+    const follow = () => {
+      const [, n, extra] = location.hash.match(/^#(\d+)(?:t(\d{1,5}))?/) || [];
+      if (!n) return false;
+      if (own) {
+        const tip = Number(extra) || 0, pick = tips.find((t) => (tip ? t.value * within(n) === tip : !t.value)) || tips.find((t) => t.value === "own");
+        pick.checked = true;
+        own.hidden = pick.value !== "own";
+        each = own.hidden ? Number(pick.value) : 0;
+        typed = own.hidden ? 0 : Math.min(999, tip);
+        ownBox.value = typed || "";
+      }
+      setVisits(Number(n));
+      return true;
+    };
+    if (!follow()) setVisits(1);
+    followLink = follow;
   };
 
   /* ---------- Everything inside the page. The editor's preview calls this again after each change. ---------- */

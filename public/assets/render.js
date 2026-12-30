@@ -20,12 +20,19 @@
     heading: "Pay for Your Visits",
     intro: "Already picked your dates with us? You can pay right here.",
     venmo: "",
+    tips: "2, 5, 10",
     note: { title: "Haven't booked yet?", text: "[Contact us](/contact) first so we can make sure we're free on your dates." },
   };
   // Takes a Venmo name however it was pasted (@name, or a link to the profile) and gives back just the name.
   const venmoName = (raw) => {
     const name = String(raw ?? "").trim().match(/^(?:(?:https?:\/\/)?(?:www\.|account\.)?venmo\.com\/(?:u\/)?)?@?([\w-]{3,30})\/?(?:\?.*)?$/i)?.[1];
     return name && !/^(code|business|venmo)$/i.test(name) ? name : "";
+  };
+  // "2, 5, 10" becomes the tip buttons, in whole dollars for each visit. Empty means no tips.
+  const tipChoices = (raw) => {
+    const all = String(raw ?? "").split(",").map((t) => t.replace("$", "").trim()).filter(Boolean).map(Number);
+    const fine = (n) => Number.isInteger(n) && n >= 1 && n <= 999;
+    return { tips: [...new Set(all.filter(fine))].slice(0, 4), ok: all.length <= 4 && all.every(fine) };
   };
   // The price of one visit comes from the Pricing page, so it only has to be changed there.
   const visitPrice = (c) => Number(c.pricing.plans.map((p) => String(p.price).match(/\$\s*(\d+(?:\.\d{1,2})?)\s*(?:\/|per)\s*visit/i)?.[1]).find(Boolean)) || 0;
@@ -152,7 +159,7 @@
     </div>
   </footer>`;
 
-    const venmo = venmoName(c.pay.venmo), price = visitPrice(c);
+    const venmo = venmoName(c.pay.venmo), price = visitPrice(c), { tips } = tipChoices(c.pay.tips);
     const canPay = opts.preview || (venmo && price);
 
     const band = (page) => `<section class="band band-${page.id}">
@@ -296,10 +303,16 @@
       pay: () => (canPay ? `<section class="section wrap">
       <div class="collar pay" style="--n:2" data-pay data-venmo="${esc(venmo)}" data-price="${price}">
         <span class="strap" aria-hidden="true"></span>
-        <div class="plan"><div class="tag-hold" data-reveal><div class="tag" data-tag><span class="tag-ring" aria-hidden="true"></span><p class="tag-disc" role="status"><b data-total>$${price}</b><span data-count>1 visit</span></p></div></div></div>
+        <div class="plan"><div class="tag-hold" data-reveal><div class="tag" data-tag><span class="tag-ring" aria-hidden="true"></span><p class="tag-disc" role="status"><b data-total>$${price}</b><span data-count>1 visit</span><span data-tip-line hidden></span></p></div></div></div>
         <div class="pay-form" data-reveal>
           <h2 id="pay-visits">How many visits?</h2>
           <div class="steps"><button type="button" data-step="-1" aria-label="One less visit"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><input data-visits inputmode="numeric" maxlength="2" autocomplete="off" value="1" aria-labelledby="pay-visits"><button type="button" data-step="1" aria-label="One more visit"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><span>$${price} each</span></div>
+          ${tips.length ? `<fieldset class="tips">
+            <legend${mark("pay.tips")}>Add a tip?</legend>
+            <div class="tip-row">${tips.map((t) => `<label><input type="radio" name="tip" value="${t}" autocomplete="off"><span data-each="${t}">$${t}</span></label>`).join("")}</div>
+            <div class="tip-row"><label><input type="radio" name="tip" value="" autocomplete="off" checked><span>No tip</span></label><label><input type="radio" name="tip" value="own" autocomplete="off"><span>Custom</span></label></div>
+            <label class="tip-own" data-own hidden>Tip amount<span>$<input inputmode="numeric" autocomplete="off" placeholder="0"></span></label>
+          </fieldset>` : ""}
           <a class="btn btn-dark" data-pay-link href="${venmo ? `https://venmo.com/${venmo}` : "#"}"${mark("pay.venmo")}>Pay with Venmo</a>
           <p class="pay-small">You'll finish paying in Venmo.</p>
           <div class="pay-scan" data-scan hidden><svg role="img" aria-label="Code to scan with your phone"><path/></svg><p><b>On a computer?</b>Scan this with your phone to pay.</p></div>
@@ -361,5 +374,5 @@
     return { page, text, all: () => Object.fromEntries(PAGES.map((p) => [p.file, page(p.id)])) };
   }
 
-  globalThis.CMRender = { PAGES, PAY, create, plain, venmoName, visitPrice };
+  globalThis.CMRender = { PAGES, PAY, create, plain, venmoName, visitPrice, tipChoices };
 })();

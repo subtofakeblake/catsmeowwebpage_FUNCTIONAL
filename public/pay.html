@@ -87,10 +87,16 @@
     <section class="section wrap">
       <div class="collar pay" style="--n:2" data-pay data-venmo="snackstop" data-price="15">
         <span class="strap" aria-hidden="true"></span>
-        <div class="plan"><div class="tag-hold" data-reveal><div class="tag" data-tag><span class="tag-ring" aria-hidden="true"></span><p class="tag-disc" role="status"><b data-total>$15</b><span data-count>1 visit</span></p></div></div></div>
+        <div class="plan"><div class="tag-hold" data-reveal><div class="tag" data-tag><span class="tag-ring" aria-hidden="true"></span><p class="tag-disc" role="status"><b data-total>$15</b><span data-count>1 visit</span><span data-tip-line hidden></span></p></div></div></div>
         <div class="pay-form" data-reveal>
           <h2 id="pay-visits">How many visits?</h2>
           <div class="steps"><button type="button" data-step="-1" aria-label="One less visit"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><input data-visits inputmode="numeric" maxlength="2" autocomplete="off" value="1" aria-labelledby="pay-visits"><button type="button" data-step="1" aria-label="One more visit"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><span>$15 each</span></div>
+          <fieldset class="tips">
+            <legend>Add a tip?</legend>
+            <div class="tip-row"><label><input type="radio" name="tip" value="2" autocomplete="off"><span data-each="2">$2</span></label><label><input type="radio" name="tip" value="5" autocomplete="off"><span data-each="5">$5</span></label><label><input type="radio" name="tip" value="10" autocomplete="off"><span data-each="10">$10</span></label></div>
+            <div class="tip-row"><label><input type="radio" name="tip" value="" autocomplete="off" checked><span>No tip</span></label><label><input type="radio" name="tip" value="own" autocomplete="off"><span>Custom</span></label></div>
+            <label class="tip-own" data-own hidden>Tip amount<span>$<input inputmode="numeric" autocomplete="off" placeholder="0"></span></label>
+          </fieldset>
           <a class="btn btn-dark" data-pay-link href="https://venmo.com/snackstop">Pay with Venmo</a>
           <p class="pay-small">You'll finish paying in Venmo.</p>
           <div class="pay-scan" data-scan hidden><svg role="img" aria-label="Code to scan with your phone"><path/></svg><p><b>On a computer?</b>Scan this with your phone to pay.</p></div>

@@ -270,7 +270,7 @@ strong { font-weight: 650; }
 
 /* ---------- Pay ---------- */
 .pay .tag-disc { width: clamp(230px, 23vw, 300px); }
-.pay .tag-disc b { font-size: clamp(3.6rem, 6vw, 5.2rem); }
+.pay .tag-disc b { font-size: calc(clamp(3.6rem, 6vw, 5.2rem) * var(--fit, 1)); }
 .pay .tag-disc span { font-size: 1.35rem; }
 .pay-form { display: grid; justify-items: start; gap: 22px; padding-top: 96px; }
 .pay-form h2 { font-size: clamp(1.9rem, 2.8vw, 2.5rem); }
@@ -283,9 +283,25 @@ strong { font-weight: 650; }
 .steps input:hover { border-color: var(--line-2); }
 .steps input:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 5px var(--yellow); }
 .steps > span { margin-left: 8px; color: var(--ink-2); }
+.tips { width: min(100%, 430px); min-width: 0; margin: 6px 0; padding: 0; border: 0; }
+.tips legend { margin-bottom: 12px; padding: 0; font: 700 1.35rem/1.2 var(--display); }
+.tip-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
+.tip-row + .tip-row { margin-top: 10px; }
+.tip-row label { position: relative; display: grid; -webkit-tap-highlight-color: transparent; }
+.tip-row input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.tip-row span { display: grid; place-content: center; min-height: 56px; padding: 0 4px; font: 700 1.2rem/1.25 var(--display); border: 2px solid var(--line-2); border-radius: 20px; background: #fff; text-align: center; transition: background-color .25s, border-color .25s, transform .4s var(--out); }
+.tip-row label:hover span { border-color: var(--ink); }
+.tip-row label:active span { transform: scale(.96); }
+.tip-row :checked + span { border-color: var(--ink); background: var(--yellow); }
+.tip-row :focus-visible + span { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--ink); }
+.tip-own { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 14px; font-weight: 600; }
+.tip-own span { display: flex; align-items: center; gap: 4px; width: 150px; height: 56px; padding: 0 18px; border: 2px solid var(--line-2); border-radius: 20px; background: #fff; font: 700 1.35rem/1 var(--display); }
+.tip-own span:focus-within { border-color: var(--ink); box-shadow: 0 0 0 5px var(--yellow); }
+.tip-own input { width: 100%; min-width: 0; height: 100%; padding: 0; border: 0; background: none; font: inherit; }
+.tip-own input:focus { outline: none; }
 .pay-form .btn { min-height: 62px; padding-inline: 34px; font-size: 1.12rem; }
 .pay-small { margin-top: -10px; color: var(--ink-3); font-size: .95rem; }
-.pay-scan { display: flex; align-items: center; gap: 14px; margin-top: 8px; padding-top: 26px; border-top: 1px solid var(--line); color: var(--ink-2); }
+.pay-scan { display: flex; align-items: center; gap: 14px; width: min(100%, 430px); margin-top: 8px; padding-top: 26px; border-top: 1px solid var(--line); color: var(--ink-2); }
 .pay-scan svg { flex: none; width: 128px; height: 128px; margin-left: -12px; background: #fff; fill: var(--ink); shape-rendering: crispEdges; }
 .pay-scan b { display: block; color: var(--ink); font-weight: 600; }
 
@@ -470,9 +486,10 @@ strong { font-weight: 650; }
   .price-note { margin-top: 8px; padding: 22px 22px 24px; gap: 4px 12px; }
   .collar.pay { grid-template-columns: minmax(0, 1fr); gap: 28px; }
   .pay .tag-disc { width: 208px; }
-  .pay .tag-disc b { font-size: 3.6rem; }
+  .pay .tag-disc b { font-size: calc(3.6rem * var(--fit, 1)); }
   .pay .tag-disc span { font-size: 1.2rem; }
   .pay-form { justify-items: center; padding-top: 0; }
+  .tips legend { width: 100%; text-align: center; }
   .pay-form .btn { width: 100%; }
   .pay-scan { display: none; }
   .price-note.is-plain { margin-top: 44px; }

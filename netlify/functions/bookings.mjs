@@ -56,8 +56,8 @@ const look = async (req, context) => {
   const raw = await req.text(), { id } = raw.length < 100 ? JSON.parse(raw) : {};
   const b = CODE.test(id) ? await box().get(id, { type: "json" }) : null;
   if (!b) return json(404, { error: "gone" });
-  const { name, cats, note, every, rate = 0, media = [], incidents = [] } = b;
-  return json(200, { name, cats, note, every, rate, days: T.marked(b), paid: !!b.paid, media, incidents });
+  const { name, cats, note, from, to, every, each, plan = {}, rate = 0, media = [], incidents = [] } = b;
+  return json(200, { name, cats, note, from, to, every, each, plan, rate, days: T.marked(b), paid: !!b.paid, media, incidents });
 };
 
 const act = async (req) => {

@@ -353,7 +353,8 @@ strong { font-weight: 650; }
 .booked div { display: flex; justify-content: space-between; gap: 20px; padding: 13px 0; border-bottom: 1px solid var(--line); }
 .booked dt { color: var(--ink-2); }
 .booked dd { min-width: 0; margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
-.booked dd span { display: block; }
+.booked [data-except] dd span { display: block; }
+.booked + .pay-small { max-width: 430px; }
 .steps { display: flex; align-items: center; gap: 12px; }
 .steps button { display: grid; place-items: center; width: 60px; height: 60px; border: 2px solid var(--line-2); border-radius: 50%; background: #fff; cursor: pointer; transition: border-color .25s, transform .4s var(--out), opacity .25s; -webkit-tap-highlight-color: transparent; }
 .steps button:hover:not(:disabled) { border-color: var(--ink); }

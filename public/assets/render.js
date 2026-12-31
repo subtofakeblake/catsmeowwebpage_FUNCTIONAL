@@ -63,6 +63,7 @@
     close: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
     paw: '<svg class="paw" viewBox="0 0 64 64" aria-hidden="true"><ellipse cx="32" cy="43" rx="16" ry="13"/><ellipse cx="12.500" cy="25" rx="6.500" ry="8.500" transform="rotate(-24 12.500 25)"/><ellipse cx="25" cy="13.500" rx="6.800" ry="9"/><ellipse cx="39" cy="13.500" rx="6.800" ry="9"/><ellipse cx="51.500" cy="25" rx="6.500" ry="8.500" transform="rotate(24 51.500 25)"/></svg>',
   };
+  const HELP = (hidden) => `<div class="trip-help" data-help${hidden}><a class="btn btn-dark" href="/contact">Contact us</a><button type="button" class="btn btn-dark" data-again hidden>Try again</button></div>`;
   const PAID = `<p class="trip-paid" data-paid hidden>${ICONS.paw}<span>All paid. Thank you!</span></p>`;
 
   const EYE = (x, y) => `<g class="cat-eye" style="transform-origin:${x}px ${y}px"><circle cx="${x}" cy="${y}" r="37" fill="var(--yellow)" stroke="var(--ink)" stroke-width="8"/><g class="cat-pupil"><circle cx="${x}" cy="${y}" r="23" fill="var(--ink)"/><circle cx="${x - 8}" cy="${y - 10}" r="8" fill="#fff"/></g></g>`;
@@ -338,6 +339,7 @@
     </section>`,
 
       pay: () => (canPay ? `<section class="section wrap">
+      ${HELP(" hidden")}
       <div class="collar pay" style="--n:2" data-pay data-venmo="${esc(venmo)}" data-price="${price}" data-cards="${cards ? c.pay.cards : "off"}">
         <span class="strap" aria-hidden="true"></span>
         <div class="plan"><div class="tag-hold" data-reveal>${TAG_HOOK}<div class="tag" data-tag><p class="tag-disc" role="status"><b data-total>$${price}</b><span data-count>1 visit</span><span data-tip-line hidden></span></p>${TAG_FRONT}</div></div></div>
@@ -345,8 +347,8 @@
           <p class="pay-lost" data-lost role="alert" hidden>This payment link didn't work. <a href="/contact">Contact us</a> and we'll send you a new one.</p>
           <div class="pay-part" data-booked hidden>
             <h2>Your visits</h2>
-            <dl class="booked"><div data-for hidden><dt>For</dt><dd data-client></dd></div><div><dt data-date-word>Dates</dt><dd data-dates></dd></div><div><dt>Each day</dt><dd data-per-day></dd></div><div data-except hidden><dt>Except</dt><dd></dd></div><div><dt>Visits</dt><dd><span data-in-all></span> at $${price} each</dd></div></dl>
-            <p class="pay-small">Something not right? <a href="/contact">Contact us</a> before you pay.</p>
+            <dl class="booked"><div data-for hidden><dt>For</dt><dd data-client></dd></div><div data-of hidden><dt></dt><dd></dd></div><div><dt data-date-word>Dates</dt><dd data-dates></dd></div><div><dt>Each day</dt><dd data-per-day></dd></div><div data-except hidden><dt>Except</dt><dd></dd></div><div><dt>Visits</dt><dd><span data-in-all></span> at $${price} each</dd></div></dl>
+            <p class="pay-small">Something not right? <a href="/contact">Contact us</a> before you pay.<span data-already hidden> Already paid? You don't need to pay again. We'll mark it here soon.</span></p>
           </div>
           <div class="pay-part" data-choose><h2 id="pay-visits">How many visits?</h2>
           <div class="steps"><button type="button" data-step="-1" aria-label="One less visit"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><input data-visits inputmode="numeric" maxlength="2" autocomplete="off" value="1" aria-labelledby="pay-visits"><button type="button" data-step="1" aria-label="One more visit"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><span>$${price} each</span></div></div>
@@ -356,7 +358,7 @@
       <div class="price-note is-plain" data-unbooked data-reveal>${el("h2", "pay.note.title")}${el("p", "pay.note.text")}</div>
     </section>` : ""),
       visits: () => `<section class="section wrap" data-trip>
-      <div class="trip-help" data-help><a class="btn btn-dark" href="/contact">Contact us</a><button type="button" class="btn btn-dark" data-again hidden>Try again</button></div>
+      ${HELP("")}
       <div class="collar pay trip" style="--n:2" data-booking hidden>
         <span class="strap" aria-hidden="true"></span>
         <div class="plan"><div class="tag-hold" data-reveal>${TAG_HOOK}<div class="tag" data-tag><p class="tag-disc"><b data-big></b><span data-small></span></p>${TAG_FRONT}</div></div></div>

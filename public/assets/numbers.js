@@ -134,6 +134,8 @@
     days: schedule,
     // The same days without the empty ones, plus what's been done: 0 is not yet, 1 is visited, and a time is when.
     marked: (b) => schedule(b).filter(([, n]) => n).map(([date, n, half]) => [date, n, Array.from({ length: n }, (_, i) => b.done?.[date]?.[i] || 0), half]),
+    // Every visit is marked, or the last day is behind us.
+    over: (marked) => marked.every(([, , marks]) => marks.every(Boolean)) || trips.until(marked.at(-1)[0]) < 0,
     total: (b) => trips.days(b).reduce((sum, [, n]) => sum + n, 0),
     // The dates in words, leaving out days without a visit at the start and the end.
     dates: (marked, every) => (every > 1 && marked.length <= 10 ? listed(marked.map(([date]) => date)) : dates(marked[0][0], marked.at(-1)[0], every)),

@@ -63,6 +63,7 @@
     close: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
     paw: '<svg class="paw" viewBox="0 0 64 64" aria-hidden="true"><ellipse cx="32" cy="43" rx="16" ry="13"/><ellipse cx="12.500" cy="25" rx="6.500" ry="8.500" transform="rotate(-24 12.500 25)"/><ellipse cx="25" cy="13.500" rx="6.800" ry="9"/><ellipse cx="39" cy="13.500" rx="6.800" ry="9"/><ellipse cx="51.500" cy="25" rx="6.500" ry="8.500" transform="rotate(24 51.500 25)"/></svg>',
   };
+  const PAID = `<p class="trip-paid" data-paid hidden>${ICONS.paw}<span>All paid. Thank you!</span></p>`;
 
   const EYE = (x, y) => `<g class="cat-eye" style="transform-origin:${x}px ${y}px"><circle cx="${x}" cy="${y}" r="37" fill="var(--yellow)" stroke="var(--ink)" stroke-width="8"/><g class="cat-pupil"><circle cx="${x}" cy="${y}" r="23" fill="var(--ink)"/><circle cx="${x - 8}" cy="${y - 10}" r="8" fill="#fff"/></g></g>`;
   const EAR = '<path d="M114 240C103 180 103 112 116 79c6-17 24-19 40-11 34 16 68 44 88 70z" fill="var(--ink)" stroke="var(--ink)" stroke-width="10" stroke-linejoin="round"/><path d="M134 192c-6-40-4-72 5-93 22 9 48 30 62 49-28 7-50 20-67 44z" fill="var(--pink)"/>';
@@ -368,6 +369,16 @@
         </div>
       </div>
     </section>
+    <section class="section wrap shots-part" data-media hidden>
+      <h2 data-media-title></h2>
+      <ul class="shots" data-shots></ul>
+      <button type="button" class="btn btn-line" data-shots-more hidden></button>
+      <dialog class="viewer" data-viewer aria-label="Pictures and videos">
+        <div class="viewer-stage" data-stage></div>
+        <button type="button" class="icon-btn" data-viewer-close aria-label="Close">${ICONS.close}</button>
+        <div class="viewer-bar"><button type="button" class="icon-btn is-back" data-turn="-1" aria-label="The one before">${ICONS.arrow}</button><p data-viewer-words aria-live="polite"></p><button type="button" class="icon-btn" data-turn="1" aria-label="The next one">${ICONS.arrow}</button></div>
+      </dialog>
+    </section>
     ${canPay ? `<section class="section wrap" data-trip-pay hidden>
       <div class="trip-pay" data-pay data-venmo="${esc(venmo)}" data-price="${price}" data-cards="${cards ? c.pay.cards : "off"}">
         <div class="trip-owed"><h2>Pay for your visits</h2><p role="status"><b data-total>$${price}</b><span data-count>1 visit</span><span data-tip-line hidden></span></p></div>
@@ -375,8 +386,8 @@
           ${payChoices}
         </div>
       </div>
-      <p class="trip-paid" data-paid hidden>${ICONS.paw}<span>All paid. Thank you!</span></p>
-    </section>` : ""}`,
+      ${PAID}
+    </section>` : `<section class="section wrap" data-trip-pay hidden>${PAID}</section>`}`,
     };
 
     const page = (id) => {

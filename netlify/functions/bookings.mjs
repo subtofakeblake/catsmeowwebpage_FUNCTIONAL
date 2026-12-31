@@ -3,9 +3,9 @@
 import { randomBytes } from "node:crypto";
 import { getStore } from "@netlify/blobs";
 import allowed from "../allowed.mjs";
-import "../../public/assets/numbers.js";
+import { drop, finish } from "../media.mjs";
 
-const { booking: B, trips: T } = globalThis.CMNumbers;
+const { booking: B, trips: T, media: M } = globalThis.CMNumbers;
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const box = () => getStore({ name: "bookings", consistency: "strong" });
 const CODE = /^[0-9a-v]{16}$/;
@@ -51,14 +51,14 @@ const look = async (req, context) => {
   const raw = await req.text(), { id } = raw.length < 100 ? JSON.parse(raw) : {};
   const b = CODE.test(id) ? await box().get(id, { type: "json" }) : null;
   if (!b) return json(404, { error: "gone" });
-  const { name, cats, note, every } = b;
-  return json(200, { name, cats, note, every, days: T.marked(b), paid: !!b.paid });
+  const { name, cats, note, every, media = [] } = b;
+  return json(200, { name, cats, note, every, days: T.marked(b), paid: !!b.paid, media });
 };
 
 const act = async (req) => {
   const raw = await req.text();
   if (raw.length > 2e4) return json(400, { error: "wrong" });
-  const { do: what, id, booking, date, slot, on } = JSON.parse(raw);
+  const { do: what, id, booking, date, slot, on, item } = JSON.parse(raw);
   if (what === "save" && !id) {
     const trip = tidy(booking);
     if (!trip) return json(400, { error: "wrong" });
@@ -80,7 +80,30 @@ const act = async (req) => {
     });
   }
   if (what === "paid") return change(id, (b) => ({ ...b, paid: on ? b.paid || T.today() : "" }));
-  if (what === "delete") { await box().delete(id); return json(200, { id }); }
+  if (what === "add") { // a picture or video whose pieces are all here
+    const before = await box().get(id, { type: "json" });
+    if (!before) return json(404, { error: "gone" });
+    const old = (before.media || []).find((m) => m.id === item?.id); // sent twice
+    if (old) return json(200, before);
+    if ((before.media || []).length >= M.MOST) return json(400, { error: "full" });
+    const made = await finish(item);
+    if (!made) return json(400, { error: "missing" });
+    const res = await change(id, (b) => ({ ...b, media: [...(b.media || []).filter((m) => m.id !== made.id), made] }));
+    if (!res.ok) await drop(made.id);
+    return res;
+  }
+  if (what === "remove") {
+    const mine = (await box().get(id, { type: "json" }))?.media?.some((m) => m.id === item);
+    const res = await change(id, (b) => ({ ...b, media: (b.media || []).filter((m) => m.id !== item) }));
+    if (mine && res.ok) await drop(item);
+    return res;
+  }
+  if (what === "delete") {
+    const media = (await box().get(id, { type: "json" }))?.media || [];
+    await box().delete(id);
+    await Promise.all(media.map((m) => drop(m.id)));
+    return json(200, { id });
+  }
   return json(400, { error: "wrong" });
 };
 

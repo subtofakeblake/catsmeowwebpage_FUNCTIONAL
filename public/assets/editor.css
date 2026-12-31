@@ -188,6 +188,21 @@ th:first-child, td:first-child { text-align: left; }
 .btn-visited { min-height: 50px; padding-inline: 26px; font-size: 1.05rem; }
 .booking-back { margin-bottom: 14px; }
 .booking-side { display: grid; gap: 16px; justify-items: start; }
+.booking-side > .panel { width: 100%; }
+.booking-side > .panel h2 { font-size: 1.7rem; }
+.sending { display: grid; gap: 8px; width: 100%; margin: 0; padding: 0; list-style: none; }
+.sending li { display: grid; padding: 10px 16px; border-radius: 14px; background: var(--mist, #f3f2f7); }
+.sending b { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.sending span { color: var(--ink-3); font-size: .9rem; font-variant-numeric: tabular-nums; }
+.sending .is-bad span { color: #b3261e; }
+.shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; width: 100%; margin: 0; padding: 0; list-style: none; }
+.shots li { position: relative; aspect-ratio: 1; }
+.shots a, .shots img { display: block; width: 100%; height: 100%; border-radius: 14px; object-fit: cover; background: var(--line); }
+.shots i { position: absolute; inset: 0; width: 38px; height: 38px; margin: auto; border-radius: 50%; background: rgb(23 21 26 / .72); pointer-events: none; }
+.shots i::after { content: ""; position: absolute; left: 15px; top: 11px; border: solid transparent; border-width: 8px 0 8px 12px; border-left-color: #fff; }
+.shot-x { position: absolute; top: 5px; right: 5px; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: rgb(255 255 255 / .94); cursor: pointer; }
+.shot-x:hover { background: var(--yellow); }
+.shot-x svg { width: 18px; height: 18px; }
 .booking-side .paylink-url { font-size: .92rem; }
 .booking-delete { margin: 2px 0 0 24px; color: var(--danger); }
 .booking-save { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }

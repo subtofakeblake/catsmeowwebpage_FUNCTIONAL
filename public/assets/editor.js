@@ -929,7 +929,7 @@ const book = async (body) => {
     out = await res.json();
   } catch { throw new Error(res ? "The site didn't answer. Try again in a minute." : "Check your internet and try again."); }
   if (res.ok) return out;
-  throw new Error({ locked: "Your key didn't work. Lock the editor and put it in again.", gone: "This booking was deleted on another device.", wrong: "Something in it isn't right. Check the dates." }[out.error] || "The site didn't answer. Try again in a minute.");
+  throw new Error({ locked: "Your key didn't work. Lock the editor and put it in again.", gone: "This booking was deleted on another device.", wrong: "Something in it isn't right. Check the dates.", missing: "Part of it got lost on the way. Try adding it again.", full: `One booking can only have ${N.media.MOST} pictures and videos.` }[out.error] || "The site didn't answer. Try again in a minute.");
 };
 // Sends one change and shows the answer. Nothing looks saved until the site says it is.
 const send = async (button, body, done) => {
@@ -1011,8 +1011,8 @@ const showBooking = (b) => {
     adminHead(titleOf(b), h("button", { type: "button", class: "btn btn-line", onclick: () => editBooking(b) }, "Edit")),
     h("p", { class: "lead" }, `${b.name && b.cats ? `${b.cats}. ` : ""}${T.dates(days, b.every)}, ${visitsOf(total)}.`),
     h("div", { class: "paylink-cols" },
-      h("section", { class: "panel" }, h("h2", {}, "Visits"), h("ul", { class: "slots" }, days.map(([date, n, marks, half]) => h("li", { class: date === now ? "is-today" : null },
-        h("b", {}, shortDay(date), date === now && h("small", {}, "Today"), half && h("span", {}, half === "am" ? "Morning" : "Afternoon")), h("div", {}, marks.map((m, i) => slotBtn(date, m, i, n))))))),
+      h("div", { class: "booking-side" }, h("section", { class: "panel" }, h("h2", {}, "Visits"), h("ul", { class: "slots" }, days.map(([date, n, marks, half]) => h("li", { class: date === now ? "is-today" : null },
+        h("b", {}, shortDay(date), date === now && h("small", {}, "Today"), half && h("span", {}, half === "am" ? "Morning" : "Afternoon")), h("div", {}, marks.map((m, i) => slotBtn(date, m, i, n))))))), mediaPanel(b)),
       h("div", { class: "booking-side" },
         h("section", { class: "panel paylink" }, h("h2", {}, "Their link"), h("p", { class: "paylink-url" }, link),
           h("div", { class: "paylink-do" }, copyBtn(link), h("a", { class: "btn btn-line", href: `/visits#${b.id}`, target: "_blank", rel: "noopener" }, "See what they see")),
@@ -1024,7 +1024,7 @@ const showBooking = (b) => {
             : [h("p", { class: "hint" }, "When the money comes in, mark it here. Their page will say All paid instead of asking them to pay."), h("button", { type: "button", class: "btn btn-line", onclick: (e) => send(e.target, { do: "paid", id: b.id, on: true }) }, "Mark as paid")]),
         h("button", { type: "button", class: "as-link booking-delete", onclick: async (e) => {
           const button = e.target;
-          if (await dialog("Delete this booking?", [h("p", {}, `${titleOf(b)}, ${T.dates(days, b.every)}. Their link will stop working, and you can't get it back.`)], [["", "Keep it", "btn-line"], ["yes", "Delete", "btn-danger"]]) === "yes") send(button, { do: "delete", id: b.id }, () => toast("Booking deleted"));
+          if (await dialog("Delete this booking?", [h("p", {}, `${titleOf(b)}, ${T.dates(days, b.every)}. Their link will stop working, and you can't get it back.${b.media?.length ? ` Its ${N.media.count(b.media)} get deleted too.` : ""}`)], [["", "Keep it", "btn-line"], ["yes", "Delete", "btn-danger"]]) === "yes") send(button, { do: "delete", id: b.id }, () => toast("Booking deleted"));
         } }, "Delete booking"))));
 };
 
@@ -1075,6 +1075,175 @@ const drawBookingForm = () => {
   if (form.note) grow($("book-note"));
   show();
 };
+
+/* ---------- Pictures and videos on a booking ---------- */
+// They go up one at a time, and keep going while you look at something else in the editor.
+const M = N.media, uploads = new Map(); // booking -> its rows that aren't done
+let uploadLine = Promise.resolve();
+const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), (n) => (n % 32).toString(32)).join("");
+const uploading = () => [...uploads.values()].flat().some((r) => !r.failed);
+
+const jpegOf = async (source, w, h_, most, quality) => {
+  const k = Math.min(1, most / Math.max(w, h_)), c = h("canvas", { width: Math.max(1, Math.round(w * k)), height: Math.max(1, Math.round(h_ * k)) }), ink = c.getContext("2d");
+  ink.fillStyle = "#fff";
+  ink.fillRect(0, 0, c.width, c.height);
+  ink.drawImage(source, 0, 0, c.width, c.height); // redrawing also drops a picture's hidden location
+  const blob = await new Promise((yes) => c.toBlob(yes, "image/jpeg", quality));
+  if (!blob) throw new Error("This picture couldn't be opened. Try another one.");
+  return { blob, w: c.width, h: c.height };
+};
+const readyPicture = async (file) => {
+  let img, url;
+  try { img = await createImageBitmap(file, { imageOrientation: "from-image" }); } catch {
+    try { img = Object.assign(new Image(), { src: url = URL.createObjectURL(file) }); await img.decode(); } catch { throw new Error("This kind of picture doesn't work here. Try a JPG or PNG, or add it from your phone."); }
+  }
+  const w = img.naturalWidth || img.width, high = img.naturalHeight || img.height;
+  let big = await jpegOf(img, w, high, 2048, 0.84);
+  if (big.blob.size > M.PART) big = await jpegOf(img, w, high, 1600, 0.7);
+  const { blob: small } = await jpegOf(img, w, high, 720, 0.78);
+  if (url) URL.revokeObjectURL(url);
+  img.close?.();
+  return { kind: "photo", ...big, small };
+};
+
+// Phones write where a video was taken inside the file. This blanks out every note like that and leaves the picture and sound alone.
+// A video file is a list of boxes: 4 bytes for the size, 4 letters for the name, then what's in it.
+const withoutPlace = async (file) => {
+  const odd = () => new Error("This kind of video doesn't work here. Try one from your phone.");
+  const NOTES = ["udta", "meta", "uuid"], letters = (all, at) => String.fromCharCode(...all.subarray(at, at + 4));
+  const hide = (all, from, to) => { all.set([102, 114, 101, 101], from + 4); all.fill(0, from + 8, to); }; // "free" means skip this
+  const boxes = (all, from, to) => {
+    const out = [], view = new DataView(all.buffer, all.byteOffset);
+    while (from + 8 <= to) {
+      const size = view.getUint32(from) || to - from;
+      if (size < 8 || from + size > to) throw odd();
+      out.push({ name: letters(all, from + 4), from, to: from + size });
+      from += size;
+    }
+    return out;
+  };
+  const clean = (all, from, to) => {
+    for (const b of boxes(all, from, to)) {
+      if (NOTES.includes(b.name)) { hide(all, b.from, b.to); continue; }
+      if (b.name !== "trak") continue;
+      const inside = boxes(all, b.from + 8, b.to), mdia = inside.find((x) => x.name === "mdia"), hdlr = mdia && boxes(all, mdia.from + 8, mdia.to).find((x) => x.name === "hdlr");
+      if (hdlr && letters(all, hdlr.from + 16) === "meta") hide(all, b.from, b.to); // a whole track of notes
+      else inside.filter((x) => NOTES.includes(x.name)).forEach((x) => hide(all, x.from, x.to));
+    }
+  };
+  const bytes = async (from, to) => new Uint8Array(await file.slice(from, to).arrayBuffer());
+  const out = [];
+  let found = false;
+  for (let at = 0; at + 8 <= file.size;) {
+    const top = await bytes(at, at + 16), view = new DataView(top.buffer), name = letters(top, 4), long = view.getUint32(0) === 1 && top.length === 16;
+    const size = long ? Number(view.getBigUint64(8)) : view.getUint32(0) || file.size - at;
+    if (size < 8 || at + size > file.size || (!at && !["ftyp", "moov", "mdat", "wide", "free", "skip"].includes(name))) throw odd();
+    if (name === "moov" || NOTES.includes(name)) {
+      if (size > 4e7 || long) throw odd();
+      const all = await bytes(at, at + size);
+      if (name === "moov") { clean(all, 8, size); found = true; } else hide(all, 0, size);
+      out.push(all);
+    } else out.push(file.slice(at, at + size));
+    at += size;
+  }
+  if (!found) throw odd();
+  return new Blob(out, { type: "video/mp4" });
+};
+const readyVideo = async (file) => {
+  if (file.size > M.BIGGEST) throw new Error(`This video is ${Math.round(file.size / 1e6)} MB, and the most is ${M.BIGGEST / 1e6} MB. Trim it on your phone, then add it again.`);
+  const blob = await withoutPlace(file), v = h("video", { preload: "auto" }), url = URL.createObjectURL(blob);
+  const wait = (event) => new Promise((yes, no) => { v.addEventListener(event, yes, { once: true }); v.addEventListener("error", no, { once: true }); setTimeout(no, 9000); });
+  v.muted = v.playsInline = true;
+  if (document.hidden) await new Promise((yes) => document.addEventListener("visibilitychange", yes, { once: true })); // browsers don't open videos in a tab you can't see
+  try {
+    const ready = wait("loadeddata");
+    v.src = url;
+    v.play().catch(() => {}); // phones only load a video once it plays
+    await ready;
+    v.pause();
+    const there = wait("seeked");
+    v.currentTime = Math.min(1, v.duration / 2);
+    await there;
+    const { blob: small } = await jpegOf(v, v.videoWidth, v.videoHeight, 720, 0.78);
+    return { kind: "video", blob, small, w: v.videoWidth, h: v.videoHeight, secs: Math.max(1, Math.round(v.duration)) };
+  } catch { // it can still play for them, so it only goes without a picture on the front
+    const c = h("canvas", { width: 720, height: 720 });
+    c.getContext("2d").fillRect(0, 0, 720, 720);
+    return { kind: "video", blob, small: (await jpegOf(c, 720, 720, 720, 0.7)).blob, w: 0, h: 0, secs: Number.isFinite(v.duration) ? Math.max(1, Math.round(v.duration)) : 0 };
+  } finally { v.removeAttribute("src"); v.load(); URL.revokeObjectURL(url); }
+};
+
+const sendPiece = async (path, blob, moved) => {
+  for (let tries = 1; ; tries++) {
+    const status = await new Promise((yes) => {
+      const x = new XMLHttpRequest();
+      x.open("PUT", `/api/media/${path}`);
+      x.setRequestHeader("Authorization", `Bearer ${key}`);
+      x.upload.onprogress = (e) => moved?.(e.loaded);
+      x.timeout = 12e4;
+      x.onload = () => yes(x.status);
+      x.onerror = x.ontimeout = () => yes(0);
+      x.send(blob);
+    });
+    if (status === 200) return;
+    if (status === 401) throw new Error("Your key didn't work. Lock the editor and put it in again.");
+    if (status === 400 || tries >= 4) throw new Error(status ? "The site didn't take it. Try again in a minute." : "Check your internet and try again.");
+    await new Promise((yes) => setTimeout(yes, tries * 1200));
+  }
+};
+const sendMedia = async (id, row) => {
+  try {
+    row.say("Getting it ready");
+    const { kind, blob, small, ...about } = await (/^video\//.test(row.file.type) || /\.(mov|mp4|m4v)$/i.test(row.file.name) ? readyVideo : readyPicture)(row.file);
+    const code = newCode(), size = blob.size;
+    await sendPiece(`${code}/small`, small);
+    for (let n = 0; n * M.PART < size; n++) await sendPiece(`${code}/${n}`, blob.slice(n * M.PART, (n + 1) * M.PART), (sent) => row.say(`Sending, ${Math.min(99, Math.floor(((n * M.PART + sent) / size) * 100))}%`));
+    const b = await book({ do: "add", id, item: { id: code, kind, size, ...about } });
+    if (bookings) bookings = bookings.map((x) => (x.id === b.id ? b : x));
+    uploads.set(id, uploads.get(id).filter((r) => r !== row));
+  } catch (e) {
+    row.failed = true;
+    row.say(e.message);
+  }
+  drawMedia(id);
+};
+const addMedia = (id, files) => {
+  const rows = files.map((file) => {
+    const said = h("span", {}, "Waiting"), row = { file, failed: false, say: (words) => { said.textContent = words; }, el: h("li", {}, h("b", {}, file.name), said) };
+    return row;
+  });
+  uploads.set(id, [...(uploads.get(id) || []).filter((r) => !r.failed), ...rows]);
+  rows.forEach((row) => { uploadLine = uploadLine.then(() => sendMedia(id, row)); });
+  drawMedia(id);
+};
+let mediaBox = null; // the panel on the page right now
+const drawMedia = (id) => { const b = bookings?.find((x) => x.id === id); if (mediaBox?.isConnected && openBooking === id && b) mediaBox.replaceWith(mediaPanel(b)); };
+const roomIn = (b) => M.MOST - (b.media || []).length - (uploads.get(b.id) || []).filter((r) => !r.failed).length;
+// One file box for the whole page. The panel gets redrawn as things finish sending, and Safari drops what you picked if its box is gone by then.
+let picking = "";
+const pick = h("input", { type: "file", id: "media-pick", accept: "image/*,video/*", multiple: true, hidden: true, onchange: () => {
+  const files = [...pick.files], b = bookings?.find((x) => x.id === picking), left = b ? roomIn(b) : 0;
+  pick.value = "";
+  if (!b || !files.length) return;
+  if (files.length > left) return void dialog("That's too many", [h("p", {}, `One booking can have ${M.MOST} pictures and videos, so there's room for ${left} more.`)], [["", "OK", "btn-main"]]);
+  addMedia(b.id, files);
+} });
+document.body.append(pick);
+const mediaPanel = (b) => {
+  const media = b.media || [], rows = uploads.get(b.id) || [];
+  const remove = async (e, m) => {
+    const what = m.kind === "video" ? "video" : "picture", button = e.currentTarget;
+    if (await dialog(`Delete this ${what}?`, [h("p", {}, "It comes off their page, and you can't get it back.")], [["", "Keep it", "btn-line"], ["yes", "Delete", "btn-danger"]]) === "yes") send(button, { do: "remove", id: b.id, item: m.id }, () => toast(what === "video" ? "Video deleted" : "Picture deleted"));
+  };
+  return mediaBox = h("section", { class: "panel paylink media" }, h("h2", {}, "Pictures and videos"),
+    h("p", { class: "hint" }, "They see these on their page, and the top says how many are new. Don't show mail, addresses or door codes."),
+    roomIn(b) > 0 && h("button", { type: "button", class: `btn ${media.length ? "btn-line" : "btn-main"}`, "data-add-media": "", onclick: () => { picking = b.id; pick.click(); } }, "Add pictures or videos"),
+    rows.length > 0 && h("ul", { class: "sending", "aria-live": "polite" }, rows.map((r) => { r.el.classList.toggle("is-bad", r.failed); return r.el; })),
+    rows.some((r) => !r.failed) && h("p", { class: "hint" }, "Keep this page open until they're done."),
+    media.length > 0 && h("ul", { class: "shots" }, [...media].reverse().map((m) => h("li", {}, h("a", { href: `/api/media/${m.id}`, target: "_blank", rel: "noopener", "aria-label": `Open this ${m.kind === "video" ? "video" : "picture"}` }, h("img", { src: `/api/media/${m.id}/small`, alt: "", loading: "lazy" }), m.kind === "video" && h("i", {})),
+      h("button", { type: "button", class: "shot-x", "aria-label": `Delete this ${m.kind === "video" ? "video" : "picture"}`, onclick: (e) => remove(e, m) }, icon("trash"))))));
+};
+addEventListener("beforeunload", (e) => { if (uploading()) e.preventDefault(); });
 
 /* ---------- Payment link ---------- */
 // The name and dates only ever live in the link itself. Nothing here is saved or published.

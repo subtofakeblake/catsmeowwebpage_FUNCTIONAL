@@ -132,5 +132,14 @@
         .map(([date, n, half]) => `${parts(date).text}, ${half ? `${trips.half[half]}${b.each > 1 ? " only" : ""}` : n ? `${n} visit${n === 1 ? "" : "s"}` : "no visit"}`);
     },
   };
-  globalThis.CMNumbers = { year, years, booking, trips };
+  // Pictures and videos on a booking.
+  const media = {
+    PART: 4e6, // bytes one upload can carry
+    BIGGEST: 1e8, // bytes in a video
+    MOST: 60, // on one booking
+    // "3 new pictures and 1 new video"
+    count: (list, word = "") => [["photo", "picture"], ["video", "video"]].map(([kind, name]) => [list.filter((m) => m.kind === kind).length, name])
+      .filter(([n]) => n).map(([n, name]) => `${n} ${word}${name}${n === 1 ? "" : "s"}`).join(" and "),
+  };
+  globalThis.CMNumbers = { year, years, booking, trips, media };
 })();

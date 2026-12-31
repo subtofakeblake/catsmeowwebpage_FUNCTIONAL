@@ -630,20 +630,115 @@
       card.hidden = false;
       help.hidden = true;
       if (payBox) {
-        payBox.hidden = false;
-        $("[data-pay]", payBox).hidden = b.paid;
+        const pay = $("[data-pay]", payBox); // not there while paying is turned off
+        payBox.hidden = !pay && !b.paid;
+        if (pay) pay.hidden = b.paid;
         $("[data-paid]", payBox).hidden = !b.paid;
         payFor?.(sum);
       }
+      drawShots(b.media || []);
       if (shown && before !== big) Play.swingIn($(".tag-hold", card));
       shown = b;
     };
+    // Pictures and videos, newest first. This device remembers which ones it has shown, so the top can say how many are new.
+    const M = CMNumbers.media, gallery = $("[data-media]"), shots = $("[data-shots]", gallery), moreShots = $("[data-shots-more]", gallery), viewer = $("[data-viewer]", gallery), stage = $("[data-stage]", viewer);
+    const newest = make("button", "btn btn-dark trip-new");
+    lede.after(newest);
+    let media = [], allShots = false, open = -1, looked = {};
+    newest.type = "button";
+    newest.hidden = true;
+    const place = () => `cm-seen-${location.hash.slice(1)}`;
+    const seen = () => { try { return JSON.parse(localStorage.getItem(place())) || []; } catch { return looked[place()] || []; } };
+    const saveSeen = () => { if (!media.length) return; looked[place()] = media.map((m) => m.id); try { localStorage.setItem(place(), JSON.stringify(looked[place()])); } catch {} };
+    const addedOn = (m) => T.say(T.today(new Date(m.added)), { weekday: "short", month: "short", day: "numeric" });
+    const nameOf = (m) => (m.kind === "video" ? "Video" : "Picture");
+    const drawShots = (list) => {
+      const before = media.map((m) => m.id).join();
+      media = [...list].sort((a, b) => b.added.localeCompare(a.added));
+      gallery.hidden = !media.length;
+      const old = seen(), fresh = media.filter((m) => !old.includes(m.id)), few = innerWidth < 700 ? 6 : 8, cut = media.length > few && !allShots;
+      newest.hidden = !fresh.length;
+      newest.textContent = M.count(fresh, "new ");
+      $("[data-media-title]", gallery).textContent = media.every((m) => m.kind === "video") ? "Videos" : media.some((m) => m.kind === "video") ? "Pictures and videos" : "Pictures";
+      moreShots.hidden = !cut;
+      moreShots.textContent = `Show all ${media.length}`;
+      shots.replaceChildren(...(cut ? media.slice(0, few) : media).map((m, i) => {
+        const li = make("li"), button = make("button", "shot"), img = make("img"), isNew = fresh.includes(m);
+        button.type = "button";
+        button.setAttribute("aria-label", `Open ${isNew ? "new " : ""}${nameOf(m).toLowerCase()} from ${addedOn(m)}`);
+        Object.assign(img, { alt: "", loading: "lazy", src: `/api/media/${m.id}/small` });
+        button.append(img);
+        if (m.kind === "video") button.append(make("i", "", m.secs ? `${Math.floor(m.secs / 60)}:${String(m.secs % 60).padStart(2, "0")}` : ""));
+        if (isNew) button.append(make("em", "", "New"));
+        button.addEventListener("click", () => show(i));
+        li.append(button, make("span", "", addedOn(m)));
+        return li;
+      }));
+      if (viewer.open && before !== media.map((m) => m.id).join()) viewer.close(); // one was added or deleted
+    };
+    // Shows one of them big. A video that won't play while it loads gets loaded whole first.
+    const show = (i) => {
+      open = i;
+      const m = media[i], src = `/api/media/${m.id}`, el = make(m.kind === "video" ? "video" : "img"), words = $("[data-viewer-words]", viewer);
+      const said = `${media.length > 1 ? `${i + 1} of ${media.length}, ` : ""}${addedOn(m)}`;
+      words.textContent = said;
+      $$("[data-turn]", viewer).forEach((b) => { b.disabled = !media[i + Number(b.dataset.turn)]; });
+      if (m.kind === "video") {
+        Object.assign(el, { controls: true, playsInline: true, autoplay: true, poster: `${src}/small`, src });
+        el.addEventListener("error", async () => {
+          const pieces = [];
+          try {
+            for (let n = 0; n * M.PART < m.size; n++) {
+              if (!el.isConnected) return;
+              words.textContent = `Loading, ${Math.floor(((n * M.PART) / m.size) * 100)}%`;
+              const res = await fetch(`${src}/${n}`);
+              if (!res.ok) throw 0;
+              pieces.push(await res.blob());
+            }
+            if (!el.isConnected) return;
+            const url = URL.createObjectURL(new Blob(pieces, { type: "video/mp4" }));
+            el.addEventListener("error", () => { if (el.isConnected) words.textContent = "This browser can't play this video. Try a newer phone or computer."; }, { once: true });
+            el.dataset.url = url;
+            el.src = url;
+            words.textContent = said;
+          } catch { if (el.isConnected) words.textContent = "The video didn't load. Check your internet and try again."; }
+        }, { once: true });
+      } else Object.assign(el, { alt: `Picture from ${addedOn(m)}`, src });
+      clearStage();
+      stage.append(el);
+      if (!viewer.open) viewer.showModal();
+    };
+    const clearStage = () => {
+      const old = stage.firstElementChild;
+      if (old?.dataset.url) URL.revokeObjectURL(old.dataset.url);
+      if (old?.pause) { stage.replaceChildren(); old.pause(); old.removeAttribute("src"); old.load(); }
+      stage.replaceChildren();
+    };
+    const turn_ = (by) => { if (media[open + by]) show(open + by); };
+    $$("[data-turn]", viewer).forEach((b) => b.addEventListener("click", () => turn_(Number(b.dataset.turn))));
+    $("[data-viewer-close]", viewer).addEventListener("click", () => viewer.close());
+    viewer.addEventListener("close", clearStage);
+    viewer.addEventListener("click", (e) => { if (e.target === stage || e.target === viewer) viewer.close(); });
+    viewer.addEventListener("keydown", (e) => { if (e.key === "ArrowRight") turn_(1); if (e.key === "ArrowLeft") turn_(-1); });
+    let touch = null;
+    stage.addEventListener("touchstart", (e) => { touch = e.touches.length === 1 && e.target.tagName !== "VIDEO" ? [e.touches[0].clientX, e.touches[0].clientY] : null; }, { passive: true });
+    stage.addEventListener("touchend", (e) => {
+      if (!touch) return;
+      const [dx, dy] = [e.changedTouches[0].clientX - touch[0], e.changedTouches[0].clientY - touch[1]];
+      touch = null;
+      if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5) turn_(dx < 0 ? 1 : -1);
+    });
+    newest.addEventListener("click", () => gallery.scrollIntoView({ behavior: still.matches ? "auto" : "smooth", block: "start" }));
+    moreShots.addEventListener("click", () => { allShots = true; drawShots(media); });
+    let look;
+    new IntersectionObserver(([e]) => { clearTimeout(look); if (e.isIntersecting && media.length) look = setTimeout(saveSeen, 900); }, { threshold: 0.6 }).observe(shots);
     const stop = (words, retry) => {
       shown = null;
       title.textContent = "Your Visits";
       lede.textContent = words;
       card.hidden = true;
       if (payBox) payBox.hidden = true;
+      drawShots([]);
       help.hidden = false;
       $("a", help).hidden = retry;
       again.hidden = !retry;
@@ -666,7 +761,7 @@
     };
     more.addEventListener("click", () => { all = true; draw(shown); $("li", list).scrollIntoView({ block: "center" }); });
     again.addEventListener("click", () => load(true));
-    followLink = () => { all = false; load(true); };
+    followLink = () => { all = allShots = false; load(true); };
     checkVisits = () => { if (shown) load(); };
     visitsTimer = setInterval(() => { if (!document.hidden) checkVisits(); }, 12e4);
     load(true);

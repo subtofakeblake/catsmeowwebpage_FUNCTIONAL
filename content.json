@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-31T03:09:27.000Z",
+  "updated": "2026-12-31T03:20:03.000Z",
   "site": {
     "name": "The Cat's Meow",
     "footer": "The Cat's Meow Highlands. All rights reserved.",
@@ -119,6 +119,7 @@
     "description": "What our neighbors in the Issaquah Highlands say about our cat sitting. Read their reviews, or leave your own.",
     "heading": "What Our Clients Say",
     "intro": "Real notes from neighbors who've trusted us with their cats.",
+    "google": "https://search.google.com/local/writereview?placeid=ChIJze798tuvnacRHbO35pgKCT4",
     "hidden": [],
     "dates": {
       "iHALpip3YhCnBlDlz5Ms": ""

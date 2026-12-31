@@ -169,7 +169,7 @@ const contentAt = async (ref) => tidy(JSON.parse(await gh(`${REPO}/contents/cont
 let ages = {};
 const liveAge = (name) => ages[name.trim().toLowerCase()];
 const withAges = (c) => { for (const p of c.numbers.people) p.age = liveAge(p.name) ?? p.age; return c; };
-const tidy = (c) => { c.reviews.dates ||= {}; for (const { id } of R.PAGES) if (c[id]) c[id].description ??= ""; c.pay = { ...clone(R.PAY), ...c.pay }; return withAges(c); }; // older versions don't have these yet
+const tidy = (c) => { c.reviews.dates ||= {}; c.reviews.google ??= ""; for (const { id } of R.PAGES) if (c[id]) c[id].description ??= ""; c.pay = { ...clone(R.PAY), ...c.pay }; return withAges(c); }; // older versions don't have these yet
 
 const loadSite = async () => {
   checkStripe();
@@ -217,7 +217,7 @@ const step = (from, to) => {
 const text = (path, label, hint) => ({ type: "text", path, label, hint });
 const area = (path, label, hint) => ({ type: "area", path, label, hint });
 const rich = (path, label, hint) => ({ type: "rich", path, label, hint });
-const TAB = (id) => ({ title: "Google", fields: [
+const TAB = (id) => ({ title: "Google search", fields: [
   text(`${id}.tab`, "Title", "The blue line people press on Google. It's also on the browser tab and in link previews. Say what the page is and where you are, in under 60 letters."),
   area(`${id}.description`, "Description", "The small text under it, in under 155 letters. Leave it empty to use the headline and intro."),
 ] });
@@ -256,6 +256,7 @@ const PANELS = [
   { id: "reviews", label: "Reviews", groups: [
     { title: "Top of the page", fields: [text("reviews.heading", "Headline"), area("reviews.intro", "Intro")] },
     { title: "Reviews", fields: [{ type: "reviews" }] },
+    { title: "Google reviews", fields: [{ type: "google", path: "reviews.google", label: "Link to review you on Google" }] },
     TAB("reviews"),
   ] },
   { id: "contact", label: "Contact", groups: [
@@ -310,6 +311,7 @@ const problems = () => {
   if (!/^\d{4}$/.test(String(content.numbers.since)) || N.years(content.numbers.since) < 0) out.push("About: check the year you started cat sitting.");
   for (const [, name] of JSON.stringify(content).matchAll(/\{age:([^}"]*)\}/g)) if (!names.has(name.trim().toLowerCase())) out.push(`About: {age:${name}} doesn't match anyone's name.`);
   if (!/^https:\/\//.test(content.site.formEndpoint)) out.push("Contact: the Formspree address has to start with https://");
+  if (content.reviews.google.trim() && !R.googleLink(content.reviews.google)) out.push("Reviews: that doesn't look like a Google link.");
   if (content.pay.venmo.trim() && !R.venmoName(content.pay.venmo)) out.push("Pay: that doesn't look like a Venmo name.");
   else if (content.pay.venmo.trim() && !R.visitPrice(content)) out.push(`Pay: ${NO_PRICE}`);
   if (content.pay.cards === "on" && stripe && !stripe.unknown && !stripe.ready) out.push("Pay: the card button needs your Stripe key in Netlify first. Turn it off, or add the key.");
@@ -440,6 +442,11 @@ function field(f, path) {
       else if (!name) hint.append("That doesn't look like a Venmo name. It starts with an @ on the business profile.");
       else if (!price) hint.append(NO_PRICE);
       else hint.append("Payments go to ", h("a", { href: `https://account.venmo.com/u/${name}`, target: "_blank", rel: "noopener" }, `@${name}`), `, $${price} a visit. Open it and check that it's the right one. Your page is `, h("b", {}, "catsmeowhighlands.com/pay"), ", or add #3 to the end to start at 3 visits.");
+    } else if (f.type === "google") {
+      const link = R.googleLink(v);
+      if (!v.trim()) hint.append("Leave this empty for no Google button. To get the link, open your Google Business Profile and press Ask for reviews.");
+      else if (!link) hint.append("That isn't a Google link. In your Google Business Profile, press Ask for reviews and copy the link.");
+      else hint.append("The “Review Us on Google” button ", h("a", { href: link, target: "_blank", rel: "noopener" }, "opens this link"), ". People need a Google account to leave a review.");
     } else if (path === "pay.cards" && v === "test") {
       hint.append("The button opens a ", h("a", { href: "/pay", target: "_blank", rel: "noopener" }, "pretend checkout"), " where only made-up cards work and no money moves. Everyone who opens your Pay page sees it, marked as a test. Turn it off before you send anyone a payment link.");
     } else if (path === "pay.cards") {

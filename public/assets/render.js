@@ -37,6 +37,14 @@
     const name = String(raw ?? "").trim().match(/^(?:(?:https?:\/\/)?(?:www\.|account\.)?venmo\.com\/(?:u\/)?)?@?([\w-]{3,30})\/?(?:\?.*)?$/i)?.[1];
     return name && !/^(code|business|venmo)$/i.test(name) ? name : "";
   };
+  // Only takes links that open Google Maps or a Google review box.
+  const googleLink = (raw) => {
+    try {
+      const u = new URL(String(raw ?? "").trim()), h = u.hostname.replace(/^www\./, "");
+      const ok = /^(g\.page|maps\.app\.goo\.gl|share\.google|maps\.google\.com)$/.test(h) || (/^(google\.com|goo\.gl)$/.test(h) && u.pathname.startsWith("/maps")) || (h === "search.google.com" && u.pathname.startsWith("/local/"));
+      return u.protocol === "https:" && ok ? u.href : "";
+    } catch { return ""; }
+  };
   // "2, 5, 10" becomes the tip buttons, in whole dollars for each visit. Empty means no tips.
   const tipChoices = (raw) => {
     const all = String(raw ?? "").split(",").map((t) => t.replace("$", "").trim()).filter(Boolean).map(Number);
@@ -109,6 +117,7 @@
   // Shapes from Simple Icons (CC0). The names and logos belong to their companies.
   const VENMO = `<svg class="venmo" viewBox="-2.05 8.35 7.5 7.5" aria-hidden="true"><path d="M2.543 10.009c.089.186.146.412.146.743 0 .606-.429 1.494-.777 2.06l-.373-2.989L0 9.969l.705 4.2h1.757c.77-1.01 1.718-2.448 1.718-3.554 0-.347-.073-.622-.235-.889l-1.402.283Z"/></svg>`;
   const STRIPE = `<svg class="stripe" viewBox="-7 -7 38 38" aria-hidden="true"><path d="M13.976 9.15c-2.172-.806-3.356-1.426-3.356-2.409 0-.831.683-1.305 1.901-1.305 2.227 0 4.515.858 6.09 1.631l.89-5.494C18.252.975 15.697 0 12.165 0 9.667 0 7.589.654 6.104 1.872 4.56 3.147 3.757 4.992 3.757 7.218c0 4.039 2.467 5.76 6.476 7.219 2.585.92 3.445 1.574 3.445 2.583 0 .98-.84 1.545-2.354 1.545-1.875 0-4.965-.921-6.99-2.109l-.9 5.555C5.175 22.99 8.385 24 11.714 24c2.641 0 4.843-.624 6.328-1.813 1.664-1.305 2.525-3.236 2.525-5.732 0-4.128-2.524-5.851-6.594-7.305h.003z"/></svg>`;
+  const GOOGLE = `<svg class="google" viewBox="0 0 48 48" aria-hidden="true"><path fill="#ea4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285f4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#fbbc05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34a853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>`;
   const CARDS = `<ul class="pay-marks">
       <li><svg viewBox="2.6 5.4 18.8 13.2" role="img" aria-label="Apple Pay"><path d="M6.86 8.53c-.3.016-.668.199-.88.456-.191.22-.36.58-.316.918.338.03.675-.169.888-.418.205-.258.345-.603.308-.955zm2.207.42v5.493h.852v-1.877h1.18c1.078 0 1.835-.739 1.835-1.812 0-1.07-.742-1.805-1.808-1.805zm.852.719h.982c.739 0 1.161.396 1.161 1.089 0 .692-.422 1.092-1.164 1.092h-.979zm-3.154.3c-.45.01-.83.28-1.05.28-.235 0-.593-.264-.981-.257a1.446 1.446 0 0 0-1.23.747c-.527.908-.139 2.255.374 2.995.249.366.549.769.944.754.373-.014.52-.242.973-.242.454 0 .586.242.98.235.41-.007.667-.366.915-.733.286-.417.403-.82.41-.841-.007-.008-.79-.308-.797-1.209-.008-.754.615-1.113.644-1.135-.352-.52-.9-.578-1.09-.593a1.123 1.123 0 0 0-.092-.002zm8.204.397c-.99 0-1.606.533-1.652 1.256h.777c.072-.358.369-.586.845-.586.502 0 .803.266.803.711v.309l-1.097.064c-.951.054-1.488.484-1.488 1.184 0 .72.548 1.207 1.332 1.207.526 0 1.032-.281 1.264-.727h.019v.659h.788v-2.76c0-.803-.62-1.317-1.591-1.317zm1.94.072l1.446 4.009c0 .003-.073.24-.073.247-.125.41-.33.571-.711.571-.069 0-.206 0-.267-.015v.666c.06.011.267.019.335.019.83 0 1.226-.312 1.568-1.283l1.5-4.214h-.868l-1.012 3.259h-.015l-1.013-3.26zm-1.167 2.189v.316c0 .521-.45.917-1.024.917-.442 0-.731-.228-.731-.579 0-.342.278-.56.769-.593z"/></svg></li>
       <li><svg viewBox="-1 4 26 16" role="img" aria-label="Google Pay"><clipPath id="g-shape"><path d="M3.963 7.235A3.963 3.963 0 00.422 9.419a3.963 3.963 0 000 3.559 3.963 3.963 0 003.541 2.184c1.07 0 1.97-.352 2.627-.957.748-.69 1.18-1.71 1.18-2.916a4.722 4.722 0 00-.07-.806H3.964v1.526h2.14a1.835 1.835 0 01-.79 1.205c-.356.241-.814.379-1.35.379-1.034 0-1.911-.697-2.225-1.636a2.375 2.375 0 010-1.517c.314-.94 1.191-1.636 2.225-1.636a2.152 2.152 0 011.52.594l1.132-1.13a3.808 3.808 0 00-2.652-1.033z"/></clipPath><g clip-path="url(#g-shape)"><path fill="#ea4335" d="M0 5h9v4L3.96 11.2 0 8.6z"/><path fill="#fbbc04" d="M0 8.6l3.96 2.6L0 14z"/><path fill="#34a853" d="M0 13.8l3.96-2.6 3 3.4L5 17H0z"/><path fill="#4285f4" d="M3.6 10h5v6L3.6 12z"/></g><path fill="#5f6368" d="M10.464 7.785v6.9h.886V11.89h1.465c.603 0 1.11-.196 1.522-.588a1.911 1.911 0 00.635-1.464 1.92 1.92 0 00-.635-1.456 2.125 2.125 0 00-1.522-.598zm2.427.85a1.156 1.156 0 01.823.365 1.176 1.176 0 010 1.686 1.171 1.171 0 01-.877.357H11.35V8.635h1.487a1.156 1.156 0 01.054 0zm4.124 1.175c-.842 0-1.477.308-1.907.925l.781.491c.288-.417.68-.626 1.175-.626a1.255 1.255 0 01.856.323 1.009 1.009 0 01.366.785v.202c-.34-.193-.774-.289-1.3-.289-.617 0-1.11.145-1.479.434-.37.288-.554.677-.554 1.165a1.476 1.476 0 00.525 1.156c.35.308.785.463 1.305.463.61 0 1.098-.27 1.465-.81h.038v.655h.848v-2.909c0-.61-.19-1.09-.568-1.44-.38-.35-.896-.525-1.551-.525zm2.263.154l1.946 4.422-1.098 2.38h.915L24 9.963h-.965l-1.368 3.391h-.02l-1.406-3.39zm-2.146 2.368c.494 0 .88.11 1.156.33 0 .372-.147.696-.44.973a1.413 1.413 0 01-.997.414 1.081 1.081 0 01-.69-.232.708.708 0 01-.293-.578c0-.257.12-.47.363-.647.24-.173.54-.26.9-.26Z"/></svg></li>
@@ -313,7 +322,10 @@
         <label class="sort">Sort by:
           <select data-sort><option value="latest">Latest</option><option value="oldest">Oldest</option><option value="highest">Highest Rating</option><option value="lowest">Lowest Rating</option></select>
         </label>
-        <button class="btn btn-dark" type="button" data-add-review>Add Review</button>
+        <div class="review-do">
+          <button class="btn btn-dark" type="button" data-add-review>Add Review</button>${googleLink(c.reviews.google) ? `
+          <a class="btn btn-line" href="${esc(googleLink(c.reviews.google))}" target="_blank" rel="noopener"${mark("reviews.google")}>${GOOGLE}<span>Review Us on Google</span></a>` : ""}
+        </div>
       </div>
       ${reviewList(0)}
     </section>
@@ -449,5 +461,5 @@
     return { page, text, all: () => Object.fromEntries(PAGES.map((p) => [p.file, page(p.id)])) };
   }
 
-  globalThis.CMRender = { PAGES, PAY, create, plain, venmoName, visitPrice, tipChoices };
+  globalThis.CMRender = { PAGES, PAY, create, plain, venmoName, googleLink, visitPrice, tipChoices };
 })();

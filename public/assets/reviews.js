@@ -39,9 +39,16 @@
   const nice = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
   // For sorting. A review without a date keeps its place from when it was sent, or counts as the oldest.
   const when = (r, dates) => (DAY.test(dates?.[r.id]) ? Date.parse(`${dates[r.id]}T19:00:00Z`) : r.at);
+  /* True when two reviews are the same one, left in both places. Small changes to the words or the name don't matter. */
+  const words = (t) => new Set(t.toLowerCase().normalize("NFKD").replace(/['\u2019\u0300-\u036f]/g, "").match(/[\p{L}\p{N}]+/gu) || []);
+  const same = (a, b) => {
+    const x = words(a.text), y = words(b.text), both = [...x].filter((w) => y.has(w)).length, names = words(b.author);
+    const oneName = [...words(a.author)].some((w) => w.length > 2 && names.has(w));
+    return both > 0 && (both / Math.max(x.size, y.size) >= 0.75 || (oneName && both / Math.min(x.size, y.size) >= 0.75));
+  };
   let pending = null;
   globalThis.CMReviews = {
-    config, sentOn, day, nice, when,
+    config, sentOn, day, nice, when, same,
     load: () => (pending ||= read().catch((e) => { pending = null; throw e; })),
     forget: () => { pending = null; },
   };

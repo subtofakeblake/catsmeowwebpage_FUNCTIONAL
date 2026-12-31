@@ -219,7 +219,7 @@
   };
 
   /* ---------- Reviews ---------- */
-  const { config: FIREBASE, load: loadReviews, forget: forgetReviews, day, nice, when } = globalThis.CMReviews;
+  const { config: FIREBASE, load: loadReviews, forget: forgetReviews, sentOn, day, nice, when, same } = globalThis.CMReviews;
 
   const stars = (n) => {
     const wrap = make("div", "stars");
@@ -275,6 +275,29 @@
       list.replaceChildren(make("p", "reviews-note", "Reviews couldn't load. Please refresh the page to try again."));
     }
     list.setAttribute("aria-busy", "false");
+  };
+
+  // Reviews people left on Google that aren't on our site yet. Asked for once per visit, and never saved.
+  let googleReviews = null;
+  const showGoogle = async () => {
+    const box = $("[data-google]");
+    if (!box || isPreview) return;
+    googleReviews ||= fetch("/api/google").then((res) => (res.ok ? res.json() : { reviews: [] })).catch(() => ({ reviews: [] }));
+    const [{ reviews }, ours] = await Promise.all([googleReviews, loadReviews().catch(() => [])]);
+    const more = reviews.filter((r) => !ours.some((o) => same(o, r))).sort((a, b) => b.at - a.at);
+    const link = (href, words, cls = "") => Object.assign(make(href ? "a" : "span", cls, words), href && { href, target: "_blank", rel: "noopener" });
+    $("[data-google-list]", box).replaceChildren(...more.map((r, i) => {
+      const card = make("article", "review"), from = make("footer"), who = link(r.profile, "", "review-who");
+      card.style.setProperty("--d", i);
+      if (r.photo) { const face = Object.assign(new Image(36, 36), { alt: "", referrerPolicy: "no-referrer", onerror: () => face.remove(), src: r.photo }); who.append(face); }
+      who.append(make("span", "", r.author));
+      from.append(who);
+      if (r.at) { const t = make("time", "", nice(sentOn(r))); t.dateTime = sentOn(r); from.append(t); }
+      card.append(stars(r.rating), ...(r.text ? [make("p", "", `“${r.text}”`)] : []), from);
+      if (r.link) card.append(link(r.link, "See it on Google Maps", "review-link"));
+      return card;
+    }));
+    box.hidden = !more.length;
   };
 
   // Posting uses Firebase's own library, the same way the old site did. It only downloads when the form opens.
@@ -483,6 +506,7 @@
       $("#main h1").textContent = "Thank You!";
       $(".band .lede").textContent = location.search === "?paid" ? "Your payment has been sent." : "This was only a test, so no money was sent.";
       pay.closest(".section").hidden = true;
+      $("[data-paid]").hidden = false;
       return;
     }
     if (location.search === "?back") {
@@ -586,6 +610,7 @@
       seeVisits.hidden = $("[data-already]").hidden = !saved;
       seeVisits.replaceChildren();
       pay.parentElement.hidden = false;
+      $("[data-paid]").hidden = true;
       pay.hidden = !!saved;
       if (saved) {
         unbooked.hidden = $("[data-lost]").hidden = true;
@@ -612,7 +637,7 @@
         title.textContent = usual[0];
         lede.textContent = b ? GONE : "Your visits didn't load. Check your internet and try again.";
         pay.parentElement.hidden = help.hidden = false;
-        pay.hidden = seeVisits.hidden = true;
+        pay.hidden = seeVisits.hidden = $("[data-paid]").hidden = true;
         $("a", help).hidden = !b;
         $("[data-again]", help).hidden = !!b;
         return;
@@ -630,6 +655,7 @@
       help.hidden = true;
       pay.hidden = false;
       pay.parentElement.hidden = !!b.paid;
+      $("[data-paid]").hidden = !b.paid;
       fill(b, b.visitsPaid ? 0 : sum, owedFees(b));
       if (added) toast(added);
     };
@@ -941,6 +967,7 @@
     setupBubble();
     setupTabs();
     reviewsUp = showReviews();
+    showGoogle();
     setupReviewForm();
     setupContact();
     setupPay();

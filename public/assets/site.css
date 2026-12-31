@@ -345,7 +345,8 @@ strong { font-weight: 650; }
 .trip-owed p { display: grid; justify-items: start; margin-top: 14px; color: var(--ink-2); font-size: 1.15rem; line-height: 1.4; }
 .trip-owed b { color: var(--ink); font: 850 clamp(3.6rem, 6.4vw, 5.6rem)/1.05 var(--display); letter-spacing: -.045em; }
 .trip-pay .pay-form { padding-top: 4px; }
-.trip-paid { display: flex; align-items: center; gap: 16px; padding-top: clamp(32px, 4vw, 52px); border-top: 1px solid var(--line-2); font: 700 1.5rem/1.2 var(--display); }
+.trip-paid { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding-top: clamp(32px, 4vw, 52px); border-top: 1px solid var(--line-2); font: 700 1.5rem/1.2 var(--display); }
+[data-page="pay"] .trip-paid { padding-top: clamp(48px, 7vw, 96px); border: 0; } /* right under the yellow, so no line */
 
 .pay-form { display: grid; justify-items: start; gap: 22px; padding-top: 96px; }
 .pay-form h2 { font-size: clamp(1.9rem, 2.8vw, 2.5rem); }
@@ -397,6 +398,14 @@ strong { font-weight: 650; }
 .review footer { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; font-weight: 600; }
 .review footer span { min-width: 0; overflow-wrap: anywhere; }
 .review time { color: var(--ink-3); font-size: .88rem; font-weight: 400; white-space: nowrap; }
+.from-google { margin-top: clamp(40px, 5vw, 64px); padding-top: clamp(32px, 4vw, 52px); border-top: 1px solid var(--line-2); }
+.from-google > p { max-width: 62ch; margin: 10px 0 28px; color: var(--ink-2); }
+.google-maps { color: #1f1f1f; font: 400 1rem/1.4 Roboto, var(--body); letter-spacing: normal; white-space: nowrap; }
+.from-google .review { border: 2px solid var(--line-2); background: #fff; }
+.review-who { display: inline-flex; align-items: center; gap: 10px; min-width: 0; color: inherit; }
+.review-who img { flex: none; width: 36px; height: 36px; border-radius: 50%; }
+.review footer:has(.review-who) { align-items: center; }
+.review-link { justify-self: start; color: var(--ink-2); font-size: .95rem; }
 .reviews-note { column-span: all; color: var(--ink-2); }
 .review-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; margin-bottom: 34px; }
 .average { display: flex; align-items: center; gap: 12px; margin-right: auto; min-height: 44px; font-size: 1.1rem; }
@@ -585,6 +594,7 @@ strong { font-weight: 650; }
   .trip-owed { text-align: center; }
   .trip-owed p { justify-items: center; }
   .trip-paid { justify-content: center; }
+  .trip-paid .btn { width: 100%; }
   .price-note.is-plain { margin-top: 44px; }
   .is-full .plan-copy p { grid-column: 1 / -1; margin: 0; }
 

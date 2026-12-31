@@ -65,7 +65,7 @@
     paw: '<svg class="paw" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 32.500c8.800 0 14.500 3.700 17.600 9 1.900 3.200 2.900 5.800 2.900 8.900 0 5.500-4.200 9.100-9.300 9.100-4.300 0-6.700-2.100-11.200-2.100s-6.900 2.100-11.200 2.100c-5.100 0-9.300-3.600-9.300-9.100 0-3.100 1-5.700 2.900-8.900 3.100-5.300 8.800-9 17.600-9z"/><ellipse cx="9.4" cy="30.5" rx="7.6" ry="9.4" transform="rotate(-20 9.4 30.5)"/><ellipse cx="22.8" cy="15.2" rx="8" ry="10.4" transform="rotate(-6 22.8 15.2)"/><ellipse cx="41.2" cy="15.2" rx="8" ry="10.4" transform="rotate(6 41.2 15.2)"/><ellipse cx="54.6" cy="30.5" rx="7.6" ry="9.4" transform="rotate(20 54.6 30.5)"/></svg>',
   };
   const HELP = (hidden) => `<div class="trip-help" data-help${hidden}><a class="btn btn-dark" href="/contact">Contact us</a><button type="button" class="btn btn-dark" data-again hidden>Try again</button></div>`;
-  const PAID = `<p class="trip-paid" data-paid hidden>${ICONS.paw}<span>All paid. Thank you!</span></p>`;
+  const PAID = (words) => `<div class="trip-paid" data-paid hidden>${ICONS.paw}<p>${words}</p><a class="btn btn-dark" href="/reviews">Leave a Review</a></div>`;
 
   const EYE = (x, y) => `<g class="cat-eye" style="transform-origin:${x}px ${y}px"><circle cx="${x}" cy="${y}" r="37" fill="var(--yellow)" stroke="var(--ink)" stroke-width="8"/><g class="cat-pupil"><circle cx="${x}" cy="${y}" r="23" fill="var(--ink)"/><circle cx="${x - 8}" cy="${y - 10}" r="8" fill="#fff"/></g></g>`;
   const EAR = '<path d="M114 240C103 180 103 112 116 79c6-17 24-19 40-11 34 16 68 44 88 70z" fill="var(--ink)" stroke="var(--ink)" stroke-width="10" stroke-linejoin="round"/><path d="M134 192c-6-40-4-72 5-93 22 9 48 30 62 49-28 7-50 20-67 44z" fill="var(--pink)"/>';
@@ -316,6 +316,11 @@
         </div>
       </div>
       ${reviewList(0)}
+      <div class="from-google" data-google hidden>
+        <h2>More Reviews</h2>
+        <p>From <span class="google-maps" translate="no">Google Maps</span>, newest first. Google picks up to 5 to share, and ones already on our site aren't shown twice.</p>
+        <div class="reviews" data-google-list></div>
+      </div>
     </section>
     <dialog class="dialog" data-review-dialog aria-labelledby="review-title">
       <form class="form" data-review-form novalidate>
@@ -357,7 +362,8 @@
         </div>
       </div>
       <div class="price-note is-plain" data-unbooked data-reveal>${el("h2", "pay.note.title")}${el("p", "pay.note.text")}</div>
-    </section>` : ""),
+    </section>
+    <section class="section wrap">${PAID("How did we do?")}</section>` : ""),
       visits: () => `<section class="section wrap" data-trip>
       ${HELP("")}
       <div class="collar pay trip" style="--n:2" data-booking hidden>
@@ -390,8 +396,8 @@
           ${payChoices}
         </div>
       </div>
-      ${PAID}
-    </section>` : `<section class="section wrap" data-trip-pay hidden>${PAID}</section>`}`,
+      ${PAID("All paid. Thank you!")}
+    </section>` : `<section class="section wrap" data-trip-pay hidden>${PAID("All paid. Thank you!")}</section>`}`,
     };
 
     // Tells search engines our name and which picture is our logo.

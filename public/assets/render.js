@@ -405,6 +405,15 @@
     </section>` : `<section class="section wrap" data-trip-pay hidden>${PAID}</section>`}`,
     };
 
+    // Tells search engines our name and which picture is our logo.
+    const about = () => {
+      const us = { name: plain(c.site.name), alternateName: ["The Cat's Meow Highlands", new URL(SITE_URL).hostname], url: `${SITE_URL}/` };
+      return `<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@graph": [
+        { "@type": "WebSite", ...us },
+        { "@type": "Organization", ...us, logo: `${SITE_URL}/android-chrome-512x512.png` },
+      ] }).replace(/</g, "\\u003c")}</script>\n  `;
+    };
+
     const page = (id) => {
       const p = PAGES.find((x) => x.id === id);
       const title = esc(plain(c[id].tab));
@@ -431,7 +440,7 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="${esc(c.site.name)} logo, a black and white cat with a bow tie">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="icon" type="image/png" sizes="32x32" href="/cat-tab-32.png">
+  ${id === "home" ? about() : ""}<link rel="icon" type="image/png" sizes="32x32" href="/cat-tab-32.png">
   <link rel="icon" type="image/png" sizes="96x96" href="/cat-tab-96.png">
   <link rel="apple-touch-icon" sizes="180x180" href="/cat-icon-180.png">
   <link rel="manifest" href="site.webmanifest">

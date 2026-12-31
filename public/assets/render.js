@@ -396,7 +396,7 @@
     const page = (id) => {
       const p = PAGES.find((x) => x.id === id);
       const title = esc(plain(c[id].tab));
-      const description = esc(plain(id === "home" ? c.home.intro : `${c[id].heading}. ${c[id].intro}`));
+      const description = esc(plain(c[id].description?.trim() || (id === "home" ? c.home.intro : `${c[id].heading}. ${c[id].intro}`)));
       const url = SITE_URL + (p.href === "/" ? "/" : p.href);
       return `<!DOCTYPE html>
 <html lang="en"${opts.preview ? ' class="is-preview"' : ""}>

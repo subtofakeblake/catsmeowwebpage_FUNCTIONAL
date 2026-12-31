@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-31T02:14:32.692Z",
+  "updated": "2026-12-31T03:09:27.000Z",
   "site": {
     "name": "The Cat's Meow",
     "footer": "The Cat's Meow Highlands. All rights reserved.",
@@ -20,7 +20,8 @@
     "since": 2019
   },
   "home": {
-    "tab": "The Cat's Meow",
+    "tab": "Cat Sitting in the Issaquah Highlands | The Cat's Meow",
+    "description": "Family cat sitters in the Issaquah Highlands. Two kids caring for your cats thoughtfully and lovingly, with a parent on each visit. Free consultations.",
     "badge": "Serving the Issaquah Highlands",
     "heading": "Whisker-close care, right in the neighborhood.",
     "intro": "A family cat-sitting business of two kids looking after your cats very thoughtfully and lovingly.",
@@ -32,7 +33,8 @@
     "button": "Book a Free Consultation"
   },
   "about": {
-    "tab": "About Us",
+    "tab": "Your Issaquah Highlands Cat Sitters | The Cat's Meow",
+    "description": "We're a family-owned cat sitting business in the Issaquah Highlands. We love cats, and our parents come with us on each visit.",
     "heading": "About The Cat's Meow",
     "intro": "A little family, a lot of love for cats.",
     "lead": "We are a family-owned cat sitting business with a passion for providing the best care to your furry friends. Here's a little information about us:",
@@ -47,7 +49,8 @@
     "photoAlt": "Minnie the cat"
   },
   "services": {
-    "tab": "Services",
+    "tab": "Cat Sitting Services, Issaquah Highlands | The Cat's Meow",
+    "description": "Feeding, fresh water, litter scooping and playtime, plus mail, plants and garbage cans. Serving West Highlands Park, Westridge and the Issaquah Highlands.",
     "heading": "Our Services",
     "intro": "Everything your cat (and your house) needs while you're away.",
     "groups": [
@@ -89,7 +92,8 @@
     ]
   },
   "pricing": {
-    "tab": "Pricing",
+    "tab": "Cat Sitting Prices, Issaquah Highlands | The Cat's Meow",
+    "description": "Simple, fair prices for cat sitting in the Issaquah Highlands. Meet us first with a free consultation, then pay by the visit.",
     "heading": "Pricing",
     "intro": "Simple, fair rates for attentive, in-person care.",
     "plans": [
@@ -111,7 +115,8 @@
     }
   },
   "reviews": {
-    "tab": "Leave a Review!",
+    "tab": "Cat Sitting Reviews, Issaquah Highlands | The Cat's Meow",
+    "description": "What our neighbors in the Issaquah Highlands say about our cat sitting. Read their reviews, or leave your own.",
     "heading": "What Our Clients Say",
     "intro": "Real notes from neighbors who've trusted us with their cats.",
     "hidden": [],
@@ -120,7 +125,8 @@
     }
   },
   "contact": {
-    "tab": "Contact Us",
+    "tab": "Book a Cat Sitter, Issaquah Highlands | The Cat's Meow",
+    "description": "Ask us a question or book a free consultation for cat sitting in the Issaquah Highlands.",
     "heading": "Contact Us",
     "intro": "Reach out for a consultation, a question, or to book your cat sitting service.",
     "button": "Send Message"

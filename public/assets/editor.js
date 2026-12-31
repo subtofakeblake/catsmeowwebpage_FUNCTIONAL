@@ -169,7 +169,7 @@ const contentAt = async (ref) => tidy(JSON.parse(await gh(`${REPO}/contents/cont
 let ages = {};
 const liveAge = (name) => ages[name.trim().toLowerCase()];
 const withAges = (c) => { for (const p of c.numbers.people) p.age = liveAge(p.name) ?? p.age; return c; };
-const tidy = (c) => { c.reviews.dates ||= {}; c.pay = { ...clone(R.PAY), ...c.pay }; return withAges(c); }; // older versions don't have these yet
+const tidy = (c) => { c.reviews.dates ||= {}; for (const { id } of R.PAGES) if (c[id]) c[id].description ??= ""; c.pay = { ...clone(R.PAY), ...c.pay }; return withAges(c); }; // older versions don't have these yet
 
 const loadSite = async () => {
   checkStripe();
@@ -217,7 +217,10 @@ const step = (from, to) => {
 const text = (path, label, hint) => ({ type: "text", path, label, hint });
 const area = (path, label, hint) => ({ type: "area", path, label, hint });
 const rich = (path, label, hint) => ({ type: "rich", path, label, hint });
-const TAB = (id) => ({ title: "Browser tab", fields: [text(`${id}.tab`, "Tab title", "Also the title people see on Google.")] });
+const TAB = (id) => ({ title: "Google", fields: [
+  text(`${id}.tab`, "Title", "The blue line people press on Google. It's also on the browser tab and in link previews. Say what the page is and where you are, in under 60 letters."),
+  area(`${id}.description`, "Description", "The small text under it, in under 155 letters. Leave it empty to use the headline and intro."),
+] });
 
 const PANELS = [
   { id: "home", label: "Home", note: "The sections lower down on Home come from the other pages, so edit them there.", groups: [
@@ -312,7 +315,7 @@ const problems = () => {
   if (content.pay.cards === "on" && stripe && !stripe.unknown && !stripe.ready) out.push("Pay: the card button needs your Stripe key in Netlify first. Turn it off, or add the key.");
   if (content.pay.cards === "on" && !content.pay.venmo.trim() && !R.visitPrice(content)) out.push(`Pay: ${NO_PRICE}`);
   if (!R.tipChoices(content.pay.tips).ok) out.push("Pay: tip choices should be up to 4 whole dollar amounts with commas, like 2, 5, 10.");
-  for (const p of PANELS) if (content[p.id] && (!content[p.id].heading?.trim() || !content[p.id].tab?.trim())) out.push(`${p.label}: the headline and tab title can't be empty.`);
+  for (const p of PANELS) if (content[p.id] && (!content[p.id].heading?.trim() || !content[p.id].tab?.trim())) out.push(`${p.label}: the headline and title can't be empty.`);
   return [...new Set(out)];
 };
 

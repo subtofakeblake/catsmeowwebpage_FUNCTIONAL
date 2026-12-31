@@ -55,6 +55,14 @@
   };
   const checkFor = (bytes) => { const h = bytes.reduce((n, b) => Math.imul(n ^ b, 0x01000193), 0x811c9dc5); return (h ^ (h >>> 16)) & 0xffff; };
   const mix = (bytes, key) => bytes.map((b) => { key = (Math.imul(key ^ (key >>> 13), 0x5bd1e995) + 0x3c6ef372) | 0; return b ^ (key >>> 24); });
+  // What some clients pay for a visit. Everyone else (0) pays the price on the Pricing page.
+  // Links and bookings only keep the place in this list, so only add to the end.
+  const RATES = [["Regular"], ["Original", 10], ["2025 pricing", 12]];
+  const rates = {
+    names: RATES.map(([words]) => words),
+    has: (n) => Number.isInteger(n) && n > 0 && n < RATES.length,
+    price: (n, usual) => (rates.has(n) ? RATES[n][1] : usual),
+  };
   const START = "2020-01-01"; // days are counted from here, up to 2064
 
   const booking = {
@@ -66,6 +74,8 @@
       let n = (((b.visits * 16384 + dayNumber(b.from) - dayNumber(START)) * 512 + days(b.from, to) - 1) * 2 + b.each - 1) * 2 + every - 1;
       while (bytes.length < 5) { bytes.unshift(n % 256); n = Math.floor(n / 256); }
       const all = schedule({ ...b, to, every }), end = all.length - 1, odd = new Map(all.map(([, visits, half], i) => [i, half || visits]).filter(([, kind]) => kind !== b.each));
+      const own = rates.has(b.rate);
+      if (own) bytes.push(b.rate);
       if (odd.size) {
         // It's nearly always the first or the last day, so those two share one number. Any others come after it.
         const code = (i) => KINDS.indexOf(odd.get(i) ?? ""), more = [...odd.keys()].filter((i) => i && i !== end);
@@ -74,18 +84,20 @@
       }
       bytes.push(...new TextEncoder().encode(name(b.name || "").trim()));
       const key = checkFor(bytes); // catches a link that lost a piece, and mixes up the rest so two bookings never look alike
-      return swap([odd.size ? 2 : 1, key >> 8, key & 255, ...mix(bytes, key)], 256, 36).map((d) => d.toString(36)).join("") + (tip ? `-${tip}` : "");
+      return swap([1 + (odd.size ? 1 : 0) + (own ? 2 : 0), key >> 8, key & 255, ...mix(bytes, key)], 256, 36).map((d) => d.toString(36)).join("") + (tip ? `-${tip}` : "");
     },
     read: (hash) => {
       const m = String(hash).toLowerCase().match(/^#?([a-z0-9]{11,300})(?:-(\d{1,5}))?$/);
       if (!m) return booking.readOld(hash);
       const [type, a, b, ...rest] = swap([...m[1]].map((c) => parseInt(c, 36)), 36, 256), key = a * 256 + b, bytes = mix(rest, key);
-      if (!(type === 1 || type === 2) || bytes.length < 4 + type || checkFor(bytes) !== key) return null; // 2 has days that aren't like the rest
+      const odd = type === 2 || type === 4, own = type === 3 || type === 4; // days that aren't like the rest, and a rate of their own
+      if (!(type >= 1 && type <= 4) || bytes.length < 5 + odd + own || checkFor(bytes) !== key) return null;
       let n = bytes.splice(0, 5).reduce((sum, byte) => sum * 256 + byte, 0);
       const take = (size) => { const part = n % size; n = Math.floor(n / size); return part; };
       const every = take(2) + 1, each = take(2) + 1, long = take(512), from = dayAfter(START, take(16384));
-      const trip = { visits: n, from, to: dayAfter(from, long), every, each, plan: {}, name: "", tip: Number(m[2] || 0) };
-      if (type === 2) {
+      const trip = { visits: n, from, to: dayAfter(from, long), every, each, plan: {}, rate: 0, name: "", tip: Number(m[2] || 0) };
+      if (own && !rates.has((trip.rate = bytes.shift()))) return null;
+      if (odd) {
         const all = schedule(trip), put = (i, kind) => { if (all[i] && kind && kind < KINDS.length) trip.plan[all[i][0]] = KINDS[kind]; };
         const ends = bytes.shift();
         put(0, ends >> 5);
@@ -102,7 +114,7 @@
       const [from, to] = [m[2], m[3]].map((d) => d.replace(/(....)(..)(..)/, "$1-$2-$3")), long = days(from, to);
       let who = "";
       try { who = name(decodeURIComponent(m[6] || "").replace(/_/g, " ")).trim(); } catch {}
-      return long >= 1 && long <= 366 ? { visits: Number(m[1]), from, to, every: 1, each: Number(m[4]), plan: {}, name: who, tip: Number(m[5] || 0) } : null;
+      return long >= 1 && long <= 366 ? { visits: Number(m[1]), from, to, every: 1, each: Number(m[4]), plan: {}, rate: 0, name: who, tip: Number(m[5] || 0) } : null;
     },
   };
 
@@ -151,9 +163,14 @@
       if (start) words = words.slice(start.length);
       if (!cat) words = words.charAt(0).toUpperCase() + words.slice(1);
       else if (/^[A-Z][a-z]/.test(words)) words = words.charAt(0).toLowerCase() + words.slice(1);
-      return `${cat ? `Your cat${incidents.names(cat).length > 1 ? "s" : ""} ${cat} ` : ""}${words} on ${trips.say(date)}.`;
+      return `${cat ? `Your cat${incidents.names(cat).length > 1 ? "s" : ""} ${cat} ` : ""}${words}${date ? ` on ${trips.say(date)}` : " (date unknown)"}.`;
+    },
+    // Newest first. One without a date goes by the day it was added.
+    sort: (list) => {
+      const day = (i) => i.date || trips.today(new Date(i.added));
+      return [...list].sort((a, b) => day(b).localeCompare(day(a)) || b.added.localeCompare(a.added));
     },
   };
 
-  globalThis.CMNumbers = { year, years, booking, trips, media, incidents };
+  globalThis.CMNumbers = { year, years, rates, booking, trips, media, incidents };
 })();

@@ -5,7 +5,7 @@ import { getStore } from "@netlify/blobs";
 import allowed from "../allowed.mjs";
 import { drop, finish } from "../media.mjs";
 
-const { booking: B, trips: T, media: M, incidents: I } = globalThis.CMNumbers;
+const { rates: R, booking: B, trips: T, media: M, incidents: I } = globalThis.CMNumbers;
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const box = () => getStore({ name: "bookings", consistency: "strong" });
 const CODE = /^[0-9a-v]{16}$/;
@@ -23,7 +23,7 @@ const tidy = (b) => {
   if (!T.fits(b?.from, b?.to)) return null;
   const trip = {
     name: B.name(b.name || "").trim(), cats: T.line(b.cats, 80), note: T.lines(b.note, 600),
-    from: b.from, to: b.to, every: b.every === 2 ? 2 : 1, each: b.each === 2 ? 2 : 1, plan: {},
+    from: b.from, to: b.to, every: b.every === 2 ? 2 : 1, each: b.each === 2 ? 2 : 1, rate: R.has(b.rate) ? b.rate : 0, plan: {},
   };
   for (const [date, normal] of T.days(trip)) {
     const n = b.plan?.[date];
@@ -34,7 +34,7 @@ const tidy = (b) => {
 
 const incidentOf = (i) => {
   const { id, date } = i || {}, what = T.line(i?.what, 120);
-  return /^[0-9a-v]{8}$/.test(id) && B.fits(date) && date <= T.today() && what ? { id, cat: T.line(i.cat, 80), what, date, more: T.lines(i.more, 400), added: new Date().toISOString() } : null;
+  return /^[0-9a-v]{8}$/.test(id) && (date === "" || (B.fits(date) && date <= T.today())) && what ? { id, cat: T.line(i.cat, 80), what, date, more: T.lines(i.more, 400), added: new Date().toISOString() } : null;
 };
 
 // Two people can press buttons at the same moment, and storage can fail without saying so.
@@ -56,8 +56,8 @@ const look = async (req, context) => {
   const raw = await req.text(), { id } = raw.length < 100 ? JSON.parse(raw) : {};
   const b = CODE.test(id) ? await box().get(id, { type: "json" }) : null;
   if (!b) return json(404, { error: "gone" });
-  const { name, cats, note, every, media = [], incidents = [] } = b;
-  return json(200, { name, cats, note, every, days: T.marked(b), paid: !!b.paid, media, incidents });
+  const { name, cats, note, every, rate = 0, media = [], incidents = [] } = b;
+  return json(200, { name, cats, note, every, rate, days: T.marked(b), paid: !!b.paid, media, incidents });
 };
 
 const act = async (req) => {

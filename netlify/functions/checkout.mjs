@@ -1,5 +1,8 @@
 // Opens Stripe's own checkout page for a number of visits and a tip. Cards never touch this site.
 // The key is the private STRIPE_KEY setting in Netlify. Dates and names are never sent.
+import "../../public/assets/numbers.js";
+
+const { rates: R } = globalThis.CMNumbers;
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const whole = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
 
@@ -22,13 +25,13 @@ export default async (req, context) => {
 
   try {
     const raw = await req.text();
-    const { visits, tip } = raw.length < 200 ? JSON.parse(raw) : {};
-    if (!whole(visits, 1, 999) || !whole(tip, 0, 999000)) return json(400, { error: "amount" });
+    const { visits, tip, rate = 0 } = raw.length < 200 ? JSON.parse(raw) : {};
+    if (!whole(visits, 1, 999) || !whole(tip, 0, 999000) || (rate !== 0 && !R.has(rate))) return json(400, { error: "amount" });
 
-    // The price comes from the published page, never from the visitor.
+    // The price comes from the published page or our own list of rates, never from the visitor.
     const page = await (await fetch(`${site}/pay`)).text();
-    const price = Math.round(Number(page.match(/data-price="([\d.]+)"/)?.[1]) * 100);
-    if (!(price > 0) || !page.includes('data-cards="on"')) return json(503, { error: "off" });
+    const usual = Number(page.match(/data-price="([\d.]+)"/)?.[1]), price = Math.round(R.price(rate, usual) * 100);
+    if (!(usual > 0) || !page.includes('data-cards="on"')) return json(503, { error: "off" });
 
     const items = [["Cat sitting visit", price, visits]];
     if (tip) items.push(["Tip", tip * 100, 1]);

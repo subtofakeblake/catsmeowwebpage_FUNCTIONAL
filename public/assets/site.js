@@ -439,7 +439,8 @@
       if (from.startsWith("/visits")) return location.replace(from);
       history.replaceState(history.state, "", from);
     }
-    const { venmo } = pay.dataset, price = Math.round(pay.dataset.price * 100); // in cents, so every total is exact
+    const { venmo } = pay.dataset, inCents = (rate) => Math.round(CMNumbers.rates.price(rate, pay.dataset.price) * 100); // in cents, so every total is exact
+    let rate = 0, price = inCents(rate); // some clients have a rate of their own
     const box = $("[data-visits]", pay), go = $("[data-pay-link]", pay), card = $("[data-pay-card]", pay), oops = $("[data-oops]", pay), scan = $("[data-scan]", pay), hold = $(".tag-hold", pay), total = $("[data-total]", pay), tipLine = $("[data-tip-line]", pay);
     const tips = $$("[name=tip]", pay), own = $("[data-own]", pay), ownBox = own && $("input", own);
     const [bookedPart, choosePart, unbooked] = ["[data-booked]", "[data-choose]", "[data-unbooked]"].map((q) => $(q));
@@ -450,11 +451,11 @@
       const tip = each * visits + typed, sum = visits * price + tip * 100, words = `${visits} visit${visits === 1 ? "" : "s"}`;
       total.textContent = `$${amount(sum)}`;
       total.style.setProperty("--fit", Math.min(1, 4.6 / total.textContent.replace(".", "").length).toFixed(3)); // long totals get smaller to stay on the tag
-      $("[data-count]", pay).textContent = words;
+      $("[data-count]", pay).textContent = onVisits && rate ? `${words} at $${amount(price)} each` : words;
       tipLine.textContent = `+ $${tip} tip`;
       tipLine.hidden = !tip;
       $$("[data-each]", pay).forEach((el) => { el.textContent = `$${el.dataset.each * visits}`; });
-      order = { visits, tip };
+      order = { visits, tip, ...(rate && { rate }) };
       spot = onVisits ? `/visits${location.hash}` : `/pay#${trip ? CMNumbers.booking.write(trip, tip) : `${visits}${tip ? `t${tip}` : ""}`}`;
       if (go) $("[data-pay-words]", go).textContent = `Pay $${amount(sum)} with Venmo`;
       if (card) $("[data-card-words]", card).textContent = `Pay $${amount(sum)} by card`;
@@ -500,7 +501,13 @@
       if (box && !typing) box.value = visits;
       draw();
     };
-    if (onVisits) payFor = (n) => { most = 999; if (n !== visits || !drawn) setVisits(n); };
+    if (onVisits) payFor = (n, its) => {
+      const same = n === visits && its === rate && drawn;
+      most = 999;
+      rate = its;
+      price = inCents(rate);
+      if (!same) setVisits(n);
+    };
     $$("[data-step]", pay).forEach((b) => b.addEventListener("click", () => setVisits(visits + Number(b.dataset.step))));
     box?.addEventListener("focus", () => box.select());
     box?.addEventListener("input", () => {
@@ -539,6 +546,8 @@
       const n = trip?.visits ?? Number(simple?.[1] ?? 1), tip = trip?.tip ?? Number(simple?.[2] ?? 0);
       $("[data-lost]").hidden = !!(simple || trip);
       most = trip ? 999 : 99;
+      rate = trip?.rate || 0;
+      price = inCents(rate);
       bookedPart.hidden = !trip;
       choosePart.hidden = unbooked.hidden = !!trip;
       if (trip) {
@@ -552,6 +561,7 @@
         $("[data-except] dd", bookedPart).replaceChildren(...odd.map((words) => make("span", "", words)));
         $("[data-per-day]", bookedPart).textContent = one ? `${one[1]} visit${one[1] === 1 ? "" : "s"}${one[3] ? `, ${T.half[one[3]]}` : ""}` : `${trip.each} visit${trip.each === 1 ? "" : "s"}`;
         $("[data-in-all]", bookedPart).textContent = trip.visits;
+        $("[data-in-all]", bookedPart).nextSibling.data = ` at $${amount(price)} each`;
       }
       if (own) {
         const pick = tips.find((t) => (tip ? t.value * within(n) === tip : !t.value)) || tips.find((t) => t.value === "own");
@@ -634,7 +644,7 @@
         payBox.hidden = !pay && !b.paid;
         if (pay) pay.hidden = b.paid;
         $("[data-paid]", payBox).hidden = !b.paid;
-        payFor?.(sum);
+        payFor?.(sum, b.rate || 0);
       }
       drawIncidents(b.incidents || []);
       drawShots(b.media || []);
@@ -659,7 +669,7 @@
     };
     let happened = [];
     const drawIncidents = (list) => {
-      happened = [...list].sort((a, b) => b.date.localeCompare(a.date) || b.added.localeCompare(a.added));
+      happened = CMNumbers.incidents.sort(list);
       const old = seen(), fresh = happened.filter((i) => !old.includes(i.id));
       told.hidden = !happened.length;
       alert.hidden = !fresh.length;

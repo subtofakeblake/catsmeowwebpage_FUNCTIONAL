@@ -636,20 +636,43 @@
         $("[data-paid]", payBox).hidden = !b.paid;
         payFor?.(sum);
       }
+      drawIncidents(b.incidents || []);
       drawShots(b.media || []);
       if (shown && before !== big) Play.swingIn($(".tag-hold", card));
       shown = b;
     };
     // Pictures and videos, newest first. This device remembers which ones it has shown, so the top can say how many are new.
     const M = CMNumbers.media, gallery = $("[data-media]"), shots = $("[data-shots]", gallery), moreShots = $("[data-shots-more]", gallery), viewer = $("[data-viewer]", gallery), stage = $("[data-stage]", viewer);
-    const newest = make("button", "btn btn-dark trip-new");
-    lede.after(newest);
+    const news = make("div", "trip-news"), alert = make("button", "btn btn-dark trip-alert"), newest = make("button", "btn btn-dark trip-new"), told = $("[data-incidents]", card);
+    news.append(alert, newest);
+    lede.after(news);
     let media = [], allShots = false, open = -1, looked = {};
-    newest.type = "button";
-    newest.hidden = true;
+    newest.type = alert.type = "button";
+    news.hidden = newest.hidden = alert.hidden = true;
     const place = () => `cm-seen-${location.hash.slice(1)}`;
     const seen = () => { try { return JSON.parse(localStorage.getItem(place())) || []; } catch { return looked[place()] || []; } };
-    const saveSeen = () => { if (!media.length) return; looked[place()] = media.map((m) => m.id); try { localStorage.setItem(place(), JSON.stringify(looked[place()])); } catch {} };
+    const saveSeen = (list) => { looked[place()] = [...new Set([...seen(), ...list.map((x) => x.id)])]; try { localStorage.setItem(place(), JSON.stringify(looked[place()])); } catch {} };
+    // Something counts as seen once most of it, or half a screen of it, has been in view for a moment.
+    const whenSeen = (el, list) => {
+      let wait;
+      new IntersectionObserver(([e]) => { clearTimeout(wait); if (e.isIntersecting && (e.intersectionRatio >= 0.6 || e.intersectionRect.height > innerHeight / 2) && list().length) wait = setTimeout(() => saveSeen(list()), 900); }, { threshold: [0, 0.2, 0.4, 0.6, 0.8, 1] }).observe(el);
+    };
+    let happened = [];
+    const drawIncidents = (list) => {
+      happened = [...list].sort((a, b) => b.date.localeCompare(a.date) || b.added.localeCompare(a.added));
+      const old = seen(), fresh = happened.filter((i) => !old.includes(i.id));
+      told.hidden = !happened.length;
+      alert.hidden = !fresh.length;
+      alert.textContent = `${fresh.length} new incident${fresh.length === 1 ? "" : "s"}`;
+      $("ul", told).replaceChildren(...happened.map((i) => {
+        const li = make("li"), says = make("p", "", CMNumbers.incidents.say(i));
+        if (fresh.includes(i)) says.prepend(make("em", "", "New"), " ");
+        li.append(says);
+        if (i.more) li.append(make("p", "more", i.more));
+        return li;
+      }));
+    };
+    const goTo = (el) => () => el.scrollIntoView({ behavior: still.matches ? "auto" : "smooth", block: "start" });
     const addedOn = (m) => T.say(T.today(new Date(m.added)), { weekday: "short", month: "short", day: "numeric" });
     const nameOf = (m) => (m.kind === "video" ? "Video" : "Picture");
     const drawShots = (list) => {
@@ -659,6 +682,7 @@
       const old = seen(), fresh = media.filter((m) => !old.includes(m.id)), few = innerWidth < 700 ? 6 : 8, cut = media.length > few && !allShots;
       newest.hidden = !fresh.length;
       newest.textContent = M.count(fresh, "new ");
+      news.hidden = newest.hidden && alert.hidden;
       $("[data-media-title]", gallery).textContent = media.every((m) => m.kind === "video") ? "Videos" : media.some((m) => m.kind === "video") ? "Pictures and videos" : "Pictures";
       moreShots.hidden = !cut;
       moreShots.textContent = `Show all ${media.length}`;
@@ -728,16 +752,18 @@
       touch = null;
       if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5) turn_(dx < 0 ? 1 : -1);
     });
-    newest.addEventListener("click", () => gallery.scrollIntoView({ behavior: still.matches ? "auto" : "smooth", block: "start" }));
+    newest.addEventListener("click", goTo(gallery));
+    alert.addEventListener("click", goTo(told));
     moreShots.addEventListener("click", () => { allShots = true; drawShots(media); });
-    let look;
-    new IntersectionObserver(([e]) => { clearTimeout(look); if (e.isIntersecting && media.length) look = setTimeout(saveSeen, 900); }, { threshold: 0.6 }).observe(shots);
+    whenSeen(shots, () => media);
+    whenSeen(told, () => happened);
     const stop = (words, retry) => {
       shown = null;
       title.textContent = "Your Visits";
       lede.textContent = words;
       card.hidden = true;
       if (payBox) payBox.hidden = true;
+      drawIncidents([]);
       drawShots([]);
       help.hidden = false;
       $("a", help).hidden = retry;

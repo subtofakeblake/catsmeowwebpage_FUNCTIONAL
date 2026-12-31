@@ -190,6 +190,14 @@ th:first-child, td:first-child { text-align: left; }
 .booking-side { display: grid; gap: 16px; justify-items: start; }
 .booking-side > .panel { width: 100%; }
 .booking-side > .panel h2 { font-size: 1.7rem; }
+.incidents ul { width: 100%; margin: 0; padding: 0; list-style: none; }
+.incidents li { padding: 14px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.incidents li p { margin: 0; }
+.incidents li .hint { margin-top: 2px; white-space: pre-line; }
+.incidents li > div { display: flex; gap: 18px; margin-top: 6px; font-size: .95rem; }
+.incident-form { width: 100%; }
+.incident-says { margin: 0 0 16px; padding: 12px 16px; border-radius: 14px; background: var(--mist, #f3f2f7); color: var(--ink-3); overflow-wrap: anywhere; }
+.incident-says.is-ready { color: var(--ink); font-weight: 600; }
 .sending { display: grid; gap: 8px; width: 100%; margin: 0; padding: 0; list-style: none; }
 .sending li { display: grid; padding: 10px 16px; border-radius: 14px; background: var(--mist, #f3f2f7); }
 .sending b { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }

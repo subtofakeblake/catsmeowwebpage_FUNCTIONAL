@@ -302,7 +302,17 @@ strong { font-weight: 650; }
 .trip-note { margin-top: 30px; padding: 22px 26px; border-radius: 26px; background: var(--mist); }
 .trip-note h3 { font-size: 1.25rem; }
 .trip-note p { margin-top: 6px; white-space: pre-line; overflow-wrap: anywhere; }
-.trip-new { min-height: 54px; margin-top: 24px; padding-inline: 26px; }
+.trip-news { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+.trip-news[hidden] { display: none; }
+.trip-news .btn { min-height: 54px; padding-inline: 26px; }
+.trip-incidents { scroll-margin-top: 110px; }
+.trip-incidents ul { margin: 6px 0 0; padding: 0; list-style: none; }
+.trip-incidents li { padding: 14px 0; }
+.trip-incidents li:last-child { padding-bottom: 0; }
+.trip-incidents li + li { border-top: 1px solid var(--line-2); }
+.trip-incidents li p { margin: 0; font-weight: 600; }
+.trip-incidents li .more { margin-top: 4px; color: var(--ink-2); font-weight: 400; }
+.trip-incidents em { display: inline-block; margin-right: 4px; padding: 5px 10px; border-radius: 99px; background: var(--ink); color: var(--yellow); font: 700 .85rem/1 var(--body); }
 .shots-part { scroll-margin-top: 90px; }
 .shots-part h2 { font-size: clamp(1.9rem, 2.8vw, 2.5rem); }
 .shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 22px 18px; margin: 26px 0 0; padding: 0; list-style: none; }

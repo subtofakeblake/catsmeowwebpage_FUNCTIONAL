@@ -331,6 +331,7 @@ const buildApp = () => {
   trip = { name: "", from: "", to: "", every: 1, each: 1, plan: {}, visits: 0 };
   bookings = form = null;
   openBooking = "";
+  incident = null;
   ui = {};
   ui.tabs = h("div", { class: "tabs", role: "tablist", "aria-label": "Editor sections" }, h("i"),
     ...[["edit", "Site editor"], ["admin", "Admin"]].map(([id, label]) => h("button", { type: "button", role: "tab", "data-view": id, onclick: () => { view = id; drawView(); } }, label)));
@@ -929,7 +930,7 @@ const book = async (body) => {
     out = await res.json();
   } catch { throw new Error(res ? "The site didn't answer. Try again in a minute." : "Check your internet and try again."); }
   if (res.ok) return out;
-  throw new Error({ locked: "Your key didn't work. Lock the editor and put it in again.", gone: "This booking was deleted on another device.", wrong: "Something in it isn't right. Check the dates.", missing: "Part of it got lost on the way. Try adding it again.", full: `One booking can only have ${N.media.MOST} pictures and videos.` }[out.error] || "The site didn't answer. Try again in a minute.");
+  throw new Error({ locked: "Your key didn't work. Lock the editor and put it in again.", gone: "This booking was deleted on another device.", wrong: "Something in it isn't right. Check the dates.", missing: "Part of it got lost on the way. Try adding it again.", full: `One booking can only have ${N.media.MOST} pictures and videos.`, many: `One booking can only have ${N.incidents.MOST} incidents.` }[out.error] || "The site didn't answer. Try again in a minute.");
 };
 // Sends one change and shows the answer. Nothing looks saved until the site says it is.
 const send = async (button, body, done) => {
@@ -955,7 +956,7 @@ const visit = (button, b, date, slot, on) => send(button, { do: "visited", id: b
 
 const drawBookings = async () => {
   if (form) return drawBookingForm();
-  if (bookings) showBookings(); else ui.main.replaceChildren(adminHead("Bookings"), h("p", { class: "lead", style: "margin:0" }, "Loading bookings"));
+  if (bookings) refreshBookings(); else ui.main.replaceChildren(adminHead("Bookings"), h("p", { class: "lead", style: "margin:0" }, "Loading bookings"));
   try {
     const all = await book();
     bookings = all;
@@ -963,7 +964,16 @@ const drawBookings = async () => {
     if (section !== "bookings" || view !== "admin" || form || bookings) return;
     return ui.main.replaceChildren(adminHead("Bookings"), empty("Your bookings couldn't load", e.message, h("button", { type: "button", class: "btn btn-line", onclick: drawBookings }, "Try again")));
   }
-  if (section === "bookings" && view === "admin" && !form) showBookings();
+  if (section === "bookings" && view === "admin" && !form) refreshBookings();
+};
+// Draws it all again without taking the cursor away from someone who's typing.
+const refreshBookings = () => {
+  const { id = "", selectionStart: from, selectionEnd: to } = document.activeElement || {};
+  showBookings();
+  const box = id.startsWith("incident-") && document.getElementById(id);
+  if (!box) return;
+  box.focus({ preventScroll: true });
+  if (from != null) box.setSelectionRange(from, to);
 };
 // The other sitter may have pressed something, so look again when you come back to this tab.
 document.addEventListener("visibilitychange", () => { if (!document.hidden && key && ui?.main?.isConnected && bookings && section === "bookings" && view === "admin" && !form) drawBookings(); });
@@ -1012,7 +1022,7 @@ const showBooking = (b) => {
     h("p", { class: "lead" }, `${b.name && b.cats ? `${b.cats}. ` : ""}${T.dates(days, b.every)}, ${visitsOf(total)}.`),
     h("div", { class: "paylink-cols" },
       h("div", { class: "booking-side" }, h("section", { class: "panel" }, h("h2", {}, "Visits"), h("ul", { class: "slots" }, days.map(([date, n, marks, half]) => h("li", { class: date === now ? "is-today" : null },
-        h("b", {}, shortDay(date), date === now && h("small", {}, "Today"), half && h("span", {}, half === "am" ? "Morning" : "Afternoon")), h("div", {}, marks.map((m, i) => slotBtn(date, m, i, n))))))), mediaPanel(b)),
+        h("b", {}, shortDay(date), date === now && h("small", {}, "Today"), half && h("span", {}, half === "am" ? "Morning" : "Afternoon")), h("div", {}, marks.map((m, i) => slotBtn(date, m, i, n))))))), incidentPanel(b), mediaPanel(b)),
       h("div", { class: "booking-side" },
         h("section", { class: "panel paylink" }, h("h2", {}, "Their link"), h("p", { class: "paylink-url" }, link),
           h("div", { class: "paylink-do" }, copyBtn(link), h("a", { class: "btn btn-line", href: `/visits#${b.id}`, target: "_blank", rel: "noopener" }, "See what they see")),
@@ -1026,6 +1036,59 @@ const showBooking = (b) => {
           const button = e.target;
           if (await dialog("Delete this booking?", [h("p", {}, `${titleOf(b)}, ${T.dates(days, b.every)}. Their link will stop working, and you can't get it back.${b.media?.length ? ` Its ${N.media.count(b.media)} get deleted too.` : ""}`)], [["", "Keep it", "btn-line"], ["yes", "Delete", "btn-danger"]]) === "yes") send(button, { do: "delete", id: b.id }, () => toast("Booking deleted"));
         } }, "Delete booking"))));
+};
+
+// What's being typed is kept here, so marking a visit or a picture finishing doesn't wipe it.
+let incident = null;
+const incidentPanel = (b) => {
+  const I = N.incidents, who = b.name || "Your client", box = h("section", { class: "panel paylink incidents" });
+  const start = (i) => {
+    const names = I.names(b.cats);
+    incident = { booking: b.id, isNew: !i, id: newCode().slice(0, 8), cat: names[0] || "", what: "", date: T.today(), more: "", ...i };
+    draw();
+    box.querySelector("#incident-what").focus();
+  };
+  const remove = async (e, i) => {
+    const button = e.currentTarget;
+    if (await dialog("Delete this incident?", [h("p", {}, `“${I.say(i)}” comes off their page.`)], [["", "Keep it", "btn-line"], ["yes", "Delete", "btn-danger"]]) === "yes") send(button, { do: "forget", id: b.id, item: i.id }, () => toast("Incident deleted"));
+  };
+  const fields = () => {
+    const names = I.names(b.cats), now = incident, says = h("p", { class: "incident-says", role: "status" });
+    const choices = [...names.map((n) => [n, n]), ...(names.length > 1 ? [[b.cats, names.length > 2 ? "All of them" : "Both of them"]] : []), ["", "Not about a cat"]];
+    if (now.cat && !choices.some(([v]) => v === now.cat)) choices.unshift([now.cat, now.cat]); // the booking's cats were changed later
+    const put = (k) => (e) => { now[k] = e.target.value; if (k === "more") grow(e.target); show(); };
+    const save = h("button", { type: "button", class: "btn btn-main", onclick: () => {
+      const { id, cat, what, date, more, isNew } = now;
+      send(save, { do: "incident", id: b.id, incident: { id, cat, what, date, more } }, () => { if (incident === now) incident = null; toast(isNew ? `Added. ${who} can see it now.` : "Changes saved"); });
+    } }, now.isNew ? "Add incident" : "Save changes");
+    const show = () => {
+      const ready = now.what.trim(), wrong = !N.booking.fits(now.date) ? "Pick the day it happened." : now.date > T.today() ? "That day hasn't happened yet." : "";
+      save.disabled = !ready || !!wrong;
+      says.textContent = wrong || (ready ? I.say(now) : `Their page will say: ${I.say({ ...now, what: now.cat ? "had a hairball" : "a water bowl spilled" })}`);
+      says.classList.toggle("is-ready", !!ready && !wrong);
+    };
+    const f = (k, label, el, hint) => h("div", { class: "f" }, h("label", { for: `incident-${k}` }, label), Object.assign(el, { id: `incident-${k}`, value: now[k] }), hint && h("p", { class: "hint" }, hint));
+    const cat = names.length ? h("select", { onchange: put("cat") }, choices.map(([v, text]) => h("option", { value: v }, text))) : h("input", { type: "text", maxlength: "80", autocomplete: "off", oninput: put("cat") });
+    const more = h("textarea", { rows: "2", maxlength: "400", oninput: put("more") });
+    show();
+    requestAnimationFrame(() => grow(more));
+    return h("div", { class: "incident-form" },
+      f("cat", names.length ? "Which cat?" : "Cat's name (optional)", cat),
+      f("what", "What happened?", h("input", { type: "text", maxlength: "120", autocomplete: "off", placeholder: now.cat ? "had a hairball" : "a water bowl spilled", oninput: put("what") })),
+      f("date", "What day?", h("input", { type: "date", max: T.today(), onchange: put("date") })),
+      f("more", "Anything else? (optional)", more, "Like how they're doing now, or what you did about it."),
+      says, h("div", { class: "paylink-do" }, save, h("button", { type: "button", class: "btn btn-line", onclick: () => { incident = null; draw(); } }, "Cancel")));
+  };
+  const draw = () => {
+    const list = [...(b.incidents || [])].sort((x, y) => y.date.localeCompare(x.date) || y.added.localeCompare(x.added)), typing = incident?.booking === b.id;
+    box.replaceChildren(h("h2", {}, "Incidents"),
+      h("p", { class: "hint" }, "They see these on their page, but don't get a message about it. If it's serious, call them too."),
+      list.length ? h("ul", {}, list.filter((i) => !typing || i.id !== incident.id).map((i) => h("li", {}, h("p", {}, I.say(i)), i.more && h("p", { class: "hint" }, i.more),
+        h("div", {}, h("button", { type: "button", class: "as-link", "aria-label": `Edit: ${I.say(i)}`, onclick: () => start(i) }, "Edit"), h("button", { type: "button", class: "as-link", "aria-label": `Delete: ${I.say(i)}`, onclick: (e) => remove(e, i) }, "Delete"))))) : "",
+      typing ? fields() : list.length < I.MOST ? h("button", { type: "button", class: "btn btn-line", "data-add-incident": "", onclick: () => start() }, "Add incident") : "");
+  };
+  draw();
+  return box;
 };
 
 const editBooking = (b) => {

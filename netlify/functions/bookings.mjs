@@ -5,7 +5,7 @@ import { getStore } from "@netlify/blobs";
 import allowed from "../allowed.mjs";
 import { drop, finish } from "../media.mjs";
 
-const { booking: B, trips: T, media: M } = globalThis.CMNumbers;
+const { booking: B, trips: T, media: M, incidents: I } = globalThis.CMNumbers;
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const box = () => getStore({ name: "bookings", consistency: "strong" });
 const CODE = /^[0-9a-v]{16}$/;
@@ -32,6 +32,11 @@ const tidy = (b) => {
   return T.total(trip) ? trip : null;
 };
 
+const incidentOf = (i) => {
+  const { id, date } = i || {}, what = T.line(i?.what, 120);
+  return /^[0-9a-v]{8}$/.test(id) && B.fits(date) && date <= T.today() && what ? { id, cat: T.line(i.cat, 80), what, date, more: T.lines(i.more, 400), added: new Date().toISOString() } : null;
+};
+
 // Two people can press buttons at the same moment, and storage can fail without saying so.
 // So a save only counts once it has been read back. If something else is there, it's done again on top of that.
 const change = async (id, edit) => {
@@ -51,14 +56,14 @@ const look = async (req, context) => {
   const raw = await req.text(), { id } = raw.length < 100 ? JSON.parse(raw) : {};
   const b = CODE.test(id) ? await box().get(id, { type: "json" }) : null;
   if (!b) return json(404, { error: "gone" });
-  const { name, cats, note, every, media = [] } = b;
-  return json(200, { name, cats, note, every, days: T.marked(b), paid: !!b.paid, media });
+  const { name, cats, note, every, media = [], incidents = [] } = b;
+  return json(200, { name, cats, note, every, days: T.marked(b), paid: !!b.paid, media, incidents });
 };
 
 const act = async (req) => {
   const raw = await req.text();
   if (raw.length > 2e4) return json(400, { error: "wrong" });
-  const { do: what, id, booking, date, slot, on, item } = JSON.parse(raw);
+  const { do: what, id, booking, date, slot, on, item, incident } = JSON.parse(raw);
   if (what === "save" && !id) {
     const trip = tidy(booking);
     if (!trip) return json(400, { error: "wrong" });
@@ -80,6 +85,17 @@ const act = async (req) => {
     });
   }
   if (what === "paid") return change(id, (b) => ({ ...b, paid: on ? b.paid || T.today() : "" }));
+  if (what === "incident") { // a new one, or a change to one that's there
+    const made = incidentOf(incident);
+    if (!made) return json(400, { error: "wrong" });
+    const before = (await box().get(id, { type: "json" }))?.incidents || [];
+    if (before.length >= I.MOST && !before.some((i) => i.id === made.id)) return json(400, { error: "many" });
+    return change(id, (b) => {
+      const all = b.incidents || [], old = all.find((i) => i.id === made.id);
+      return { ...b, incidents: old ? all.map((i) => (i === old ? { ...made, added: old.added } : i)) : [...all, made] };
+    });
+  }
+  if (what === "forget") return change(id, (b) => ({ ...b, incidents: (b.incidents || []).filter((i) => i.id !== item) }));
   if (what === "add") { // a picture or video whose pieces are all here
     const before = await box().get(id, { type: "json" });
     if (!before) return json(404, { error: "gone" });

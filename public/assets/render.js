@@ -365,6 +365,7 @@
           <p class="trip-dates" data-when></p>
           <ol class="days" data-days>${ICONS.paw}</ol>
           <button type="button" class="btn btn-line" data-more hidden></button>
+          <div class="trip-note trip-incidents" data-incidents hidden><h3>Incidents</h3><ul></ul></div>
           <div class="trip-note" data-note hidden><h3>From us</h3><p></p></div>
         </div>
       </div>

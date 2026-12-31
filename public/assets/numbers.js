@@ -141,5 +141,19 @@
     count: (list, word = "") => [["photo", "picture"], ["video", "video"]].map(([kind, name]) => [list.filter((m) => m.kind === kind).length, name])
       .filter(([n]) => n).map(([n, name]) => `${n} ${word}${name}${n === 1 ? "" : "s"}`).join(" and "),
   };
-  globalThis.CMNumbers = { year, years, booking, trips, media };
+  // Something that happened while we were watching the cats. Admin and the client's page say it with the same words.
+  const incidents = {
+    MOST: 30,
+    names: (cats) => String(cats ?? "").split(/\s*,\s*(?:and\s+)?|\s*&\s*|\s+and\s+/i).filter(Boolean),
+    say: ({ cat, what, date }) => {
+      let words = trips.line(what, 120).replace(/[.!\s]+$/, "");
+      const start = cat && [`your cats ${cat} `, `your cat ${cat} `, `${cat} `].find((s) => words.toLowerCase().startsWith(s.toLowerCase())); // someone typed the name too
+      if (start) words = words.slice(start.length);
+      if (!cat) words = words.charAt(0).toUpperCase() + words.slice(1);
+      else if (/^[A-Z][a-z]/.test(words)) words = words.charAt(0).toLowerCase() + words.slice(1);
+      return `${cat ? `Your cat${incidents.names(cat).length > 1 ? "s" : ""} ${cat} ` : ""}${words} on ${trips.say(date)}.`;
+    },
+  };
+
+  globalThis.CMNumbers = { year, years, booking, trips, media, incidents };
 })();

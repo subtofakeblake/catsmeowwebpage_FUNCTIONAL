@@ -66,8 +66,8 @@
   // $45 or $184.37, from cents
   const money = (cents) => `$${(cents / 100).toFixed(cents % 100 ? 2 : 0)}`;
   // What a payment is for, the way Venmo and Stripe show it.
-  const paying = (visits, fees, tip) => {
-    const [first, ...rest] = [visits && `${visits} visit${visits === 1 ? "" : "s"}`, fees && `${money(fees)} in fees`, tip && `$${tip} tip`].filter(Boolean);
+  const paying = (visits, fees) => {
+    const [first, ...rest] = [visits && `${visits} visit${visits === 1 ? "" : "s"}`, fees && `${money(fees)} in fees`].filter(Boolean);
     return `Cat sitting, ${first}${rest.length ? ` plus ${rest.join(" and ")}` : ""}`;
   };
   const START = "2020-01-01"; // days are counted from here, up to 2064
@@ -75,8 +75,7 @@
   const booking = {
     days, dates, lastVisit, name,
     fits: (date) => dayNumber(date) >= dayNumber(START) && dayNumber(date) < dayNumber(START) + 16384,
-    // A tip goes on the end: -40 is $40.
-    write: (b, tip = 0) => {
+    write: (b) => {
       const to = lastVisit(b.from, b.to, b.every), every = b.from === to ? 1 : b.every, bytes = [];
       let n = (((b.visits * 16384 + dayNumber(b.from) - dayNumber(START)) * 512 + days(b.from, to) - 1) * 2 + b.each - 1) * 2 + every - 1;
       while (bytes.length < 5) { bytes.unshift(n % 256); n = Math.floor(n / 256); }
@@ -91,10 +90,11 @@
       }
       bytes.push(...new TextEncoder().encode(name(b.name || "").trim()));
       const key = checkFor(bytes); // catches a link that lost a piece, and mixes up the rest so two bookings never look alike
-      return swap([1 + (odd.size ? 1 : 0) + (own ? 2 : 0), key >> 8, key & 255, ...mix(bytes, key)], 256, 36).map((d) => d.toString(36)).join("") + (tip ? `-${tip}` : "");
+      return swap([1 + (odd.size ? 1 : 0) + (own ? 2 : 0), key >> 8, key & 255, ...mix(bytes, key)], 256, 36).map((d) => d.toString(36)).join("");
     },
+    // Links from when we had tips end in something like -40, and that part is skipped.
     read: (hash) => {
-      const m = String(hash).toLowerCase().match(/^#?([a-z0-9]{11,300})(?:-(\d{1,5}))?$/);
+      const m = String(hash).toLowerCase().match(/^#?([a-z0-9]{11,300})(?:-\d{1,5})?$/);
       if (!m) return booking.readOld(hash);
       const [type, a, b, ...rest] = swap([...m[1]].map((c) => parseInt(c, 36)), 36, 256), key = a * 256 + b, bytes = mix(rest, key);
       const odd = type === 2 || type === 4, own = type === 3 || type === 4; // days that aren't like the rest, and a rate of their own
@@ -102,7 +102,7 @@
       let n = bytes.splice(0, 5).reduce((sum, byte) => sum * 256 + byte, 0);
       const take = (size) => { const part = n % size; n = Math.floor(n / size); return part; };
       const every = take(2) + 1, each = take(2) + 1, long = take(512), from = dayAfter(START, take(16384));
-      const trip = { visits: n, from, to: dayAfter(from, long), every, each, plan: {}, rate: 0, name: "", tip: Number(m[2] || 0) };
+      const trip = { visits: n, from, to: dayAfter(from, long), every, each, plan: {}, rate: 0, name: "" };
       if (own && !rates.has((trip.rate = bytes.shift()))) return null;
       if (odd) {
         const all = schedule(trip), put = (i, kind) => { if (all[i] && kind && kind < KINDS.length) trip.plan[all[i][0]] = KINDS[kind]; };
@@ -116,12 +116,12 @@
     },
     // The first links looked like 8-20270103-20270106-2t40~Sarah_Miller. Any that were sent still work.
     readOld: (hash) => {
-      const m = String(hash).match(/^#?([1-9]\d{0,2})-(\d{8})-(\d{8})-([12])(?:t(\d{1,5}))?(?:~(.*))?$/);
+      const m = String(hash).match(/^#?([1-9]\d{0,2})-(\d{8})-(\d{8})-([12])(?:t\d{1,5})?(?:~(.*))?$/);
       if (!m) return null;
       const [from, to] = [m[2], m[3]].map((d) => d.replace(/(....)(..)(..)/, "$1-$2-$3")), long = days(from, to);
       let who = "";
-      try { who = name(decodeURIComponent(m[6] || "").replace(/_/g, " ")).trim(); } catch {}
-      return long >= 1 && long <= 366 ? { visits: Number(m[1]), from, to, every: 1, each: Number(m[4]), plan: {}, rate: 0, name: who, tip: Number(m[5] || 0) } : null;
+      try { who = name(decodeURIComponent(m[5] || "").replace(/_/g, " ")).trim(); } catch {}
+      return long >= 1 && long <= 366 ? { visits: Number(m[1]), from, to, every: 1, each: Number(m[4]), plan: {}, rate: 0, name: who } : null;
     },
   };
 

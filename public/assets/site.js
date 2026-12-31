@@ -434,7 +434,38 @@
   const owedFees = (b) => b.incidents.reduce((n, i) => n + (i.left || 0), 0);
   let brought = null; // the booking that sent someone to the Pay page, so it's there right away
   let checkBooking = null, moveTo = (url) => location.replace(url); // setupPages has a smoother way
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) checkBooking?.(); });
+  // An open booking checks for changes every 10 seconds, so what we add in Admin shows up by itself.
+  // It rests while the page isn't on screen, and slows to once a minute if nobody has touched it for 10 minutes.
+  let used = performance.now(), ticks = 0, asking = false;
+  const idle = () => performance.now() - used > 6e5;
+  const lookAgain = async (back) => {
+    if (document.hidden || asking || !checkBooking) return;
+    asking = true;
+    try { await checkBooking(back); } finally { asking = false; }
+  };
+  setInterval(() => { if (!idle() || ++ticks % 6 === 0) lookAgain(); }, 1e4);
+  document.addEventListener("visibilitychange", () => { used = performance.now(); lookAgain(true); });
+  for (const type of ["pointermove", "pointerdown", "keydown", "scroll"]) addEventListener(type, () => { const was = idle(); used = performance.now(); if (was) lookAgain(); }, { passive: true });
+  // What we added since this page last looked, in a few words.
+  const whatsNew = (old, b) => {
+    const today = CMNumbers.trips.today(), marks = (x) => x.days.find(([d]) => d === today)?.[2].filter(Boolean) || [];
+    const added = (key) => b[key].filter((x) => !old[key].some((y) => seenKey(y) === seenKey(x)));
+    const visits = marks(b), last = Math.max(0, ...visits.map((m) => Date.parse(m) || 0)), media = added("media"), incidents = added("incidents");
+    return [
+      visits.length > marks(old).length && (Date.now() - last < 6e5 ? "We just visited!" : "We visited today!"),
+      media.length && `${CMNumbers.media.count(media, "new ")}.`,
+      incidents.length && `${incidentCount(incidents)}.`,
+    ].filter(Boolean).join(" ");
+  };
+  // Chrome keeps what you're looking at in place when something is added above it. Where that's missing, this does it.
+  const keepPlace = (change) => {
+    if (CSS.supports("overflow-anchor", "auto") || scrollY < 1) return change();
+    const spots = [];
+    for (let el = document.elementFromPoint(innerWidth / 2, innerHeight / 2); el && el !== document.body; el = el.parentElement) spots.push([el, el.getBoundingClientRect().top]);
+    change();
+    const [el, y] = spots.find(([el]) => el.isConnected) || [];
+    if (el) scrollBy({ top: el.getBoundingClientRect().top - y, behavior: "instant" });
+  };
 
   /* ---------- Pay page: the total follows the number of visits, and Venmo opens with it filled in ---------- */
   let followLink = null, wake = null, payFor = null;
@@ -460,35 +491,29 @@
     }
     const { venmo } = pay.dataset, inCents = (rate) => Math.round(CMNumbers.rates.price(rate, pay.dataset.price) * 100); // in cents, so every total is exact
     let rate = 0, price = inCents(rate), fees = 0; // some clients have a rate of their own, or owe us for something like a vet bill
-    const box = $("[data-visits]", pay), go = $("[data-pay-link]", pay), card = $("[data-pay-card]", pay), oops = $("[data-oops]", pay), scan = $("[data-scan]", pay), hold = $(".tag-hold", pay), total = $("[data-total]", pay), tipLine = $("[data-tip-line]", pay), feeLine = $("[data-fee-line]", pay), tipPart = $(".tips", pay);
-    const tips = $$("[name=tip]", pay), own = $("[data-own]", pay), ownBox = own && $("input", own);
+    const box = $("[data-visits]", pay), go = $("[data-pay-link]", pay), card = $("[data-pay-card]", pay), oops = $("[data-oops]", pay), scan = $("[data-scan]", pay), hold = $(".tag-hold", pay), total = $("[data-total]", pay), feeLine = $("[data-fee-line]", pay);
     const [bookedPart, choosePart, unbooked] = ["[data-booked]", "[data-choose]", "[data-unbooked]"].map((q) => $(q));
     const title = $("#main h1"), lede = $(".band .lede"), usual = [title.textContent, lede.textContent], help = $("[data-help]");
     let saved = "", had = ""; // the booking this link is for, and how it looked last time
     let order = null, spot = ""; // what the card button sends, and the address that brings this same choice back
-    let most = 99, trip = null, visits = 1, each = 0, typed = 0, drawn = false; // a tip button is an amount for each visit, a custom tip is just what was typed
+    let most = 99, trip = null, visits = 1, drawn = false;
     const amount = (cents) => (cents / 100).toFixed(cents % 100 ? 2 : 0);
     const draw = () => {
-      if (tipPart) tipPart.hidden = !visits; // only a fee is left
-      if (!visits && tips.length) { tips.find((t) => !t.value).checked = own.hidden = true; each = typed = 0; }
-      const tip = each * visits + typed, sum = visits * price + fees + tip * 100, words = `${visits} visit${visits === 1 ? "" : "s"}`;
+      const sum = visits * price + fees, words = `${visits} visit${visits === 1 ? "" : "s"}`;
       total.textContent = `$${amount(sum)}`;
       total.style.setProperty("--fit", Math.min(1, 4.6 / total.textContent.replace(".", "").length).toFixed(3)); // long totals get smaller to stay on the tag
       feeLine.hidden = !fees || !visits;
       feeLine.textContent = `+ ${CMNumbers.money(fees)} in fees`;
       $("[data-count]", pay).textContent = !visits ? "in fees" : onVisits && rate ? `${words} at $${amount(price)} each` : words;
-      tipLine.textContent = `+ $${tip} tip`;
-      tipLine.hidden = !tip;
-      $$("[data-each]", pay).forEach((el) => { el.textContent = `$${el.dataset.each * visits}`; });
-      order = { visits, tip, ...(rate && { rate }), ...(fees && { fees }) };
-      spot = onVisits ? `/visits${location.search && "?see"}${location.hash}` : `/pay#${saved ? `for-${saved}${tip ? `t${tip}` : ""}` : trip ? CMNumbers.booking.write(trip, tip) : `${visits}${tip ? `t${tip}` : ""}`}`;
+      order = { visits, ...(rate && { rate }), ...(fees && { fees }) };
+      spot = onVisits ? `/visits${location.search && "?see"}${location.hash}` : `/pay#${saved ? `for-${saved}` : trip ? CMNumbers.booking.write(trip) : visits}`;
       if (go) $("[data-pay-words]", go).textContent = `Pay $${amount(sum)} with Venmo`;
       if (card) $("[data-card-words]", card).textContent = `Pay $${amount(sum)} by card`;
       // "Private" keeps it out of Venmo's public feed, so nobody can see that a house is empty.
-      if (venmo) go.href = `https://venmo.com/${venmo}?${new URLSearchParams({ txn: "pay", amount: (sum / 100).toFixed(2), note: CMNumbers.paying(visits, fees, tip), audience: "private" })}`;
+      if (venmo) go.href = `https://venmo.com/${venmo}?${new URLSearchParams({ txn: "pay", amount: (sum / 100).toFixed(2), note: CMNumbers.paying(visits, fees), audience: "private" })}`;
       $$("[data-step]", pay).forEach((b) => { b.disabled = Number(b.dataset.step) < 0 ? visits === 1 : visits === most; });
       const codeFor = (path) => globalThis.CMQR?.(`https://catsmeowhighlands.com${path}`);
-      const code = codeFor(spot) || (trip && codeFor(`/pay#${CMNumbers.booking.write({ ...trip, name: "" }, tip)}`)); // a long name doesn't fit in the scan code
+      const code = codeFor(spot) || (trip && codeFor(`/pay#${CMNumbers.booking.write({ ...trip, name: "" })}`)); // a long name doesn't fit in the scan code
       if (code) {
         $("svg", scan).setAttribute("viewBox", `0 0 ${code.size} ${code.size}`);
         $("path", scan).setAttribute("d", code.path);
@@ -512,7 +537,7 @@
         const res = await fetch("/api/checkout", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(order), signal: AbortSignal.timeout(15000) });
         const { url } = res.ok ? await res.json() : {};
         if (!url?.startsWith("https://")) throw new Error(`checkout ${res.status}`);
-        sessionStorage.setItem(kept, spot); // only in this tab, so the Back button finds the same dates and tip
+        sessionStorage.setItem(kept, spot); // only in this tab, so the Back button finds the same dates
         location.href = url;
       } catch { rest(); oops.hidden = false; }
     });
@@ -546,28 +571,12 @@
       if (by) { e.preventDefault(); setVisits(visits + by); }
     });
 
-    tips.forEach((t) => t.addEventListener("change", () => {
-      own.hidden = t.value !== "own";
-      each = own.hidden ? Number(t.value) : 0;
-      typed = own.hidden ? 0 : Number(ownBox.value);
-      draw();
-      if (!own.hidden) ownBox.focus();
-    }));
-    ownBox?.addEventListener("input", () => {
-      const clean = ownBox.value.replace(/[.,].*/, "").replace(/\D/g, "").slice(0, 3); // whole dollars, up to $999
-      if (clean !== ownBox.value) ownBox.value = clean;
-      if (typed === Number(clean)) return;
-      typed = Number(clean);
-      draw();
-    });
-    ownBox?.addEventListener("blur", () => { ownBox.value = typed || ""; });
-
     if (onVisits) return;
-    // catsmeowhighlands.com/pay#3 starts at 3 visits. The scan code adds the whole tip: #3t15 is $15.
+    // catsmeowhighlands.com/pay#3 starts at 3 visits. Links from when we had tips end in something like t15, and that part is skipped.
     // Links made in Admin are a code with the dates too (see numbers.js), and then the number of visits is already set.
     // A booking's own page sends people to /pay#for-code once the visits are done, and everything comes from the booking.
     const follow = () => {
-      const { hash } = location, simple = hash.match(/^#(\d{1,3})(?:t(\d{1,5}))?$/), mine = hash.match(/^#for-([0-9a-v]{16})(?:t(\d{1,5}))?$/);
+      const { hash } = location, simple = hash.match(/^#(\d{1,3})(?:t\d{1,5})?$/), mine = hash.match(/^#for-([0-9a-v]{16})(?:t\d{1,5})?$/);
       if (!simple && (hash.length < 2 || document.getElementById(hash.slice(1)))) return false;
       [title.textContent, lede.textContent] = usual;
       saved = mine?.[1] || "";
@@ -580,19 +589,19 @@
       if (saved) {
         unbooked.hidden = $("[data-lost]").hidden = true;
         lede.textContent = "Getting your visits.";
-        openBooking(Number(mine[2] ?? 0));
+        openBooking();
         return true;
       }
       const made = simple ? null : CMNumbers.booking.read(hash);
       $("[data-lost]").hidden = !!(simple || made);
-      fill(made, made?.visits ?? Number(simple?.[1] ?? 1), made?.tip ?? Number(simple?.[2] ?? 0));
+      fill(made, made?.visits ?? Number(simple?.[1] ?? 1));
       return true;
     };
     const seeVisits = make("div", "trip-news");
     lede.setAttribute("role", "status");
     lede.after(seeVisits);
     seeVisits.hidden = true;
-    const openBooking = async (tip) => {
+    const openBooking = async () => {
       const id = saved, b = brought?.id === id ? brought.b : await getBooking(id);
       brought = null;
       if (id !== saved || !pay.isConnected || JSON.stringify(b) === had) return;
@@ -607,7 +616,7 @@
         $("[data-again]", help).hidden = !!b;
         return;
       }
-      const first = !had, T = CMNumbers.trips, sum = T.total(b), of = b.cats ? ` with ${b.cats}` : "", last = b.days.at(-1)[0];
+      const added = had && whatsNew(JSON.parse(had), b), T = CMNumbers.trips, sum = T.total(b), of = b.cats ? ` with ${b.cats}` : "", last = b.days.at(-1)[0];
       had = JSON.stringify(b);
       title.textContent = b.paid ? "Thank You!" : b.visitsPaid ? "Fees to Pay" : usual[0];
       lede.textContent = b.paid ? "Your visits are all paid."
@@ -620,12 +629,13 @@
       help.hidden = true;
       pay.hidden = false;
       pay.parentElement.hidden = !!b.paid;
-      fill(b, b.visitsPaid ? 0 : sum, first ? tip : null, owedFees(b));
+      fill(b, b.visitsPaid ? 0 : sum, owedFees(b));
+      if (added) toast(added);
     };
     $("[data-again]", help).addEventListener("click", () => follow());
-    checkBooking = () => { if (had) openBooking(null); };
-    // Puts a booking, or just a number of visits, on the page. No tip (null) leaves the tip the way it is.
-    const fill = (made, n, tip, extra = 0) => {
+    checkBooking = () => had && openBooking();
+    // Puts a booking, or just a number of visits, on the page.
+    const fill = (made, n, extra = 0) => {
       trip = made;
       fees = extra;
       most = trip ? 999 : 99;
@@ -658,14 +668,6 @@
           return one;
         }));
       }
-      if (own && tip !== null) {
-        const pick = tips.find((t) => (tip ? t.value * within(n) === tip : !t.value)) || tips.find((t) => t.value === "own");
-        pick.checked = true;
-        own.hidden = pick.value !== "own";
-        each = own.hidden ? Number(pick.value) : 0;
-        typed = own.hidden ? 0 : Math.min(999, tip);
-        ownBox.value = typed || "";
-      }
       setVisits(n);
     };
     if (!follow()) setVisits(1);
@@ -673,14 +675,12 @@
   };
 
   /* ---------- A client's own page: /visits#code. We make it in Admin, and it fills in as we visit. ---------- */
-  let visitsTimer = 0;
   const setupVisits = () => {
     const box = $("[data-trip]"), T = CMNumbers.trips;
-    clearInterval(visitsTimer);
     if (!box) return;
     const title = $("#main h1"), lede = $(".band .lede"), card = $("[data-booking]", box), help = $("[data-help]", box), list = $("[data-days]", box), more = $("[data-more]", box), note = $("[data-note]", box), again = $("[data-again]", box);
     const payBox = $("[data-trip-pay]"), paw = $("svg", list), empty = lede.textContent;
-    let shown = null, all = false;
+    let shown = null, drew = "", all = false, leaving = 0;
     lede.setAttribute("role", "status");
     list.replaceChildren();
     const part = (half) => (half ? ` ${T.half[half]}` : "");
@@ -713,13 +713,18 @@
     // Once the visits are done, this link opens the Pay page. "?see" is the way back here from there.
     const toPay = (b) => {
       const pay = payBox && $("[data-pay]", payBox); // not there while paying is turned off
-      return pay && !b.paid && !isPreview && !location.search.startsWith("?see") && T.over(b.days) && !viewer.open && !$("[name=tip]:checked", pay)?.value;
+      return pay && !b.paid && !isPreview && !location.search.startsWith("?see") && T.over(b.days) && !viewer.open;
+    };
+    const goPay = (b) => {
+      brought = { id: location.hash.slice(1), b };
+      moveTo(`/pay#for-${brought.id}`);
+    };
+    // Someone who's watching sees the last visit get marked first.
+    const leaveSoon = () => {
+      if (!leaving && toPay(shown)) leaving = setTimeout(() => { leaving = 0; if (box.isConnected && shown && toPay(shown)) goPay(shown); }, 4e3);
     };
     const draw = (b) => {
-      if (toPay(b)) {
-        brought = { id: location.hash.slice(1), b };
-        return moveTo(`/pay#for-${brought.id}`);
-      }
+      if (!shown && toPay(b)) return goPay(b);
       const now = T.today(), { days } = b, sum = days.reduce((n, d) => n + d[1], 0), done = days.reduce((n, d) => n + d[2].filter(Boolean).length, 0), wait = T.until(days[0][0]);
       title.textContent = b.name ? `Hi, ${b.name}!` : "Your Visits";
       const said = status(b);
@@ -751,9 +756,11 @@
       drawIncidents(b.incidents || []);
       drawShots(b.media || []);
       if (shown && before !== big) Play.swingIn($(".tag-hold", card));
-      const to = !shown && { "?see=incidents": told, "?see=pictures": gallery }[location.search];
+      const added = shown && whatsNew(shown, b), to = !shown && { "?see=incidents": told, "?see=pictures": gallery }[location.search];
       shown = b;
       if (to && !to.hidden) goTo(to)();
+      if (added) toast(`${added}${toPay(b) ? " Opening your Pay page." : ""}`);
+      leaveSoon();
     };
     // Pictures and videos, newest first. The top says how many are new on this device.
     const M = CMNumbers.media, gallery = $("[data-media]"), shots = $("[data-shots]", gallery), moreShots = $("[data-shots-more]", gallery), viewer = $("[data-viewer]", gallery), stage = $("[data-stage]", viewer);
@@ -789,8 +796,22 @@
     const goTo = (el) => () => el.scrollIntoView({ behavior: still.matches ? "auto" : "smooth", block: "start" });
     const addedOn = (m) => T.say(T.today(new Date(m.added)), { weekday: "short", month: "short", day: "numeric" });
     const nameOf = (m) => (m.kind === "video" ? "Video" : "Picture");
+    const words = $("[data-viewer-words]", viewer), said = () => `${media.length > 1 ? `${open + 1} of ${media.length}, ` : ""}${addedOn(media[open])}`;
+    const setTurns = () => $$("[data-turn]", viewer).forEach((b) => { b.disabled = !media[open + Number(b.dataset.turn)]; });
+    const cells = new Map();
+    const cellOf = (m) => {
+      const li = make("li"), button = make("button", "shot"), img = make("img");
+      button.type = "button";
+      Object.assign(img, { alt: "", loading: "lazy", src: `/api/media/${m.id}/small` });
+      button.append(img);
+      if (m.kind === "video") button.append(make("i", "", m.secs ? `${Math.floor(m.secs / 60)}:${String(m.secs % 60).padStart(2, "0")}` : ""));
+      button.addEventListener("click", () => show(media.findIndex((x) => x.id === m.id)));
+      li.append(button, make("span", "", addedOn(m)));
+      cells.set(m.id, li);
+      return li;
+    };
     const drawShots = (list) => {
-      const before = media.map((m) => m.id).join();
+      const watching = viewer.open && media[open], plain = watching && words.textContent === said();
       media = [...list].sort((a, b) => b.added.localeCompare(a.added));
       gallery.hidden = !media.length;
       const old = seen(), fresh = media.filter((m) => !old.includes(m.id)), few = innerWidth < 700 ? 6 : 8, cut = media.length > few && !allShots;
@@ -800,27 +821,29 @@
       $("[data-media-title]", gallery).textContent = media.every((m) => m.kind === "video") ? "Videos" : media.some((m) => m.kind === "video") ? "Pictures and videos" : "Pictures";
       moreShots.hidden = !cut;
       moreShots.textContent = `Show all ${media.length}`;
-      shots.replaceChildren(...(cut ? media.slice(0, few) : media).map((m, i) => {
-        const li = make("li"), button = make("button", "shot"), img = make("img"), isNew = fresh.includes(m);
-        button.type = "button";
+      const want = (cut ? media.slice(0, few) : media).map((m) => {
+        const came = shown && !cells.has(m.id), li = cells.get(m.id) || cellOf(m), button = li.firstChild, isNew = fresh.includes(m);
+        li.classList.toggle("is-in", !!came);
         button.setAttribute("aria-label", `Open ${isNew ? "new " : ""}${nameOf(m).toLowerCase()} from ${addedOn(m)}`);
-        Object.assign(img, { alt: "", loading: "lazy", src: `/api/media/${m.id}/small` });
-        button.append(img);
-        if (m.kind === "video") button.append(make("i", "", m.secs ? `${Math.floor(m.secs / 60)}:${String(m.secs % 60).padStart(2, "0")}` : ""));
+        $("em", button)?.remove();
         if (isNew) button.append(make("em", "", "New"));
-        button.addEventListener("click", () => show(i));
-        li.append(button, make("span", "", addedOn(m)));
         return li;
-      }));
-      if (viewer.open && before !== media.map((m) => m.id).join()) viewer.close(); // one was added or deleted
+      });
+      for (const li of [...shots.children]) if (!want.includes(li)) li.remove();
+      want.forEach((li, i) => { if (shots.children[i] !== li) shots.insertBefore(li, shots.children[i] || null); });
+      if (!watching) return;
+      const at = media.findIndex((m) => m.id === watching.id);
+      if (at < 0) return viewer.close(); // it was deleted
+      open = at;
+      if (plain) words.textContent = said();
+      setTurns();
     };
     // Shows one of them big. A video that won't play while it loads gets loaded whole first.
     const show = (i) => {
       open = i;
-      const m = media[i], src = `/api/media/${m.id}`, el = make(m.kind === "video" ? "video" : "img"), words = $("[data-viewer-words]", viewer);
-      const said = `${media.length > 1 ? `${i + 1} of ${media.length}, ` : ""}${addedOn(m)}`;
-      words.textContent = said;
-      $$("[data-turn]", viewer).forEach((b) => { b.disabled = !media[i + Number(b.dataset.turn)]; });
+      const m = media[i], src = `/api/media/${m.id}`, el = make(m.kind === "video" ? "video" : "img");
+      words.textContent = said();
+      setTurns();
       if (m.kind === "video") {
         Object.assign(el, { controls: true, playsInline: true, autoplay: true, poster: `${src}/small`, src });
         el.addEventListener("error", async () => {
@@ -838,7 +861,7 @@
             el.addEventListener("error", () => { if (el.isConnected) words.textContent = "This browser can't play this video. Try a newer phone or computer."; }, { once: true });
             el.dataset.url = url;
             el.src = url;
-            words.textContent = said;
+            words.textContent = said();
           } catch { if (el.isConnected) words.textContent = "The video didn't load. Check your internet and try again."; }
         }, { once: true });
       } else Object.assign(el, { alt: `Picture from ${addedOn(m)}`, src });
@@ -873,6 +896,7 @@
     whenSeen(told, () => happened);
     const stop = (words, retry) => {
       shown = null;
+      drew = "";
       title.textContent = "Your Visits";
       lede.textContent = words;
       card.hidden = true;
@@ -884,21 +908,27 @@
       again.hidden = !retry;
     };
     let turn = 0;
-    const load = async (fresh) => {
+    const load = async (fresh, back) => {
       const id = location.hash.slice(1), mine = ++turn;
       if (id === "main") return; // the "Skip to content" link
       if (!id) return stop(empty);
       if (fresh) { stop("Getting your dates."); help.hidden = true; }
       const b = await getBooking(id);
       if (mine !== turn || !box.isConnected) return;
-      if (b) return b.days ? draw(b) : stop(GONE);
+      if (b && !b.days) return stop(GONE);
+      if (b) {
+        const looks = JSON.stringify([b, T.today()]);
+        if (back && toPay(b)) return goPay(b);
+        if (looks === drew && !back) return leaveSoon(); // nothing changed
+        drew = looks;
+        return keepPlace(() => draw(b));
+      }
       if (!shown) stop("Your dates didn't load. Check your internet and try again.", true); // otherwise keep what's already on the page
     };
     more.addEventListener("click", () => { all = true; draw(shown); $("li", list).scrollIntoView({ block: "center" }); });
     again.addEventListener("click", () => load(true));
     followLink = () => { all = allShots = false; load(true); };
-    const check = checkBooking = () => { if (shown) load(); };
-    visitsTimer = setInterval(() => { if (!document.hidden) check(); }, 12e4);
+    checkBooking = (back) => shown && load(false, back);
     load(true);
   };
 

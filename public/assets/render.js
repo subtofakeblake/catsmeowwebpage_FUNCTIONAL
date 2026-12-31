@@ -27,7 +27,6 @@
     intro: "Already picked your dates with us? You can pay right here.",
     venmo: "",
     cards: "", // the card button: "on" needs the STRIPE_KEY setting in Netlify, "test" opens the pretend checkout
-    tips: "2, 5, 10",
     note: { title: "Haven't booked yet?", text: "[Contact us](/contact) first so we can make sure we're free on your dates." },
   };
   // A booking's page. site.js fills in the rest from the code in the link.
@@ -44,12 +43,6 @@
       const ok = /^(g\.page|maps\.app\.goo\.gl|share\.google|maps\.google\.com)$/.test(h) || (/^(google\.com|goo\.gl)$/.test(h) && u.pathname.startsWith("/maps")) || (h === "search.google.com" && u.pathname.startsWith("/local/"));
       return u.protocol === "https:" && ok ? u.href : "";
     } catch { return ""; }
-  };
-  // "2, 5, 10" becomes the tip buttons, in whole dollars for each visit. Empty means no tips.
-  const tipChoices = (raw) => {
-    const all = String(raw ?? "").split(",").map((t) => t.replace("$", "").trim()).filter(Boolean).map(Number);
-    const fine = (n) => Number.isInteger(n) && n >= 1 && n <= 999;
-    return { tips: [...new Set(all.filter(fine))].slice(0, 4), ok: all.length <= 4 && all.every(fine) };
   };
   // The price of one visit comes from the Pricing page, so it only has to be changed there.
   const visitPrice = (c) => Number(c.pricing.plans.map((p) => String(p.price).match(/\$\s*(\d+(?:\.\d{1,2})?)\s*(?:\/|per)\s*visit/i)?.[1]).find(Boolean)) || 0;
@@ -192,17 +185,11 @@
     </div>
   </footer>`;
 
-    const venmo = venmoName(c.pay.venmo), price = visitPrice(c), { tips } = tipChoices(c.pay.tips);
+    const venmo = venmoName(c.pay.venmo), price = visitPrice(c);
     const cards = /^(on|test)$/.test(c.pay.cards), trying = c.pay.cards === "test", canPay = opts.preview || ((venmo || cards) && price);
 
-    // Tips and ways to pay, for the Pay page and for the bottom of a booking.
-    const payChoices = !canPay ? "" : `${tips.length ? `<fieldset class="tips">
-            <legend${mark("pay.tips")}>Add a tip?</legend>
-            <div class="tip-row">${tips.map((t) => `<label><input type="radio" name="tip" value="${t}" autocomplete="off"><span data-each="${t}">$${t}</span></label>`).join("")}</div>
-            <div class="tip-row"><label><input type="radio" name="tip" value="" autocomplete="off" checked><span>No tip</span></label><label><input type="radio" name="tip" value="own" autocomplete="off"><span>Custom</span></label></div>
-            <label class="tip-own" data-own hidden>Tip amount<span>$<input inputmode="numeric" autocomplete="off" placeholder="0"></span></label>
-          </fieldset>` : ""}
-          <div class="pay-ways">
+    // Ways to pay, for the Pay page and for the bottom of a booking.
+    const payChoices = !canPay ? "" : `<div class="pay-ways">
             ${venmo || !cards ? `<a class="btn btn-dark" data-pay-link href="${venmo ? `https://venmo.com/${venmo}` : "#"}"${mark("pay.venmo")}>${VENMO}<span data-pay-words>Pay with Venmo</span></a>` : ""}
             ${cards ? `<button type="button" class="btn btn-line pay-card" data-pay-card${mark("pay.cards")}>${trying ? `<span class="pay-test">Test</span>` : ""}<span data-card-words>Pay by card</span>${CARDS}</button>
             <p class="pay-oops" data-oops role="alert" hidden>That didn't open. ${venmo ? "Try again, or pay with Venmo." : `Try again, or <a href="/contact">contact us</a>.`}</p>
@@ -355,7 +342,7 @@
       ${HELP(" hidden")}
       <div class="collar pay" style="--n:2" data-pay data-venmo="${esc(venmo)}" data-price="${price}" data-cards="${cards ? c.pay.cards : "off"}">
         <span class="strap" aria-hidden="true"></span>
-        <div class="plan"><div class="tag-hold" data-reveal>${TAG_HOOK}<div class="tag" data-tag><p class="tag-disc" role="status"><b data-total>$${price}</b><span data-count>1 visit</span><span data-fee-line hidden></span><span data-tip-line hidden></span></p>${TAG_FRONT}</div></div></div>
+        <div class="plan"><div class="tag-hold" data-reveal>${TAG_HOOK}<div class="tag" data-tag><p class="tag-disc" role="status"><b data-total>$${price}</b><span data-count>1 visit</span><span data-fee-line hidden></span></p>${TAG_FRONT}</div></div></div>
         <div class="pay-form" data-reveal>
           <p class="pay-lost" data-lost role="alert" hidden>This payment link didn't work. <a href="/contact">Contact us</a> and we'll send you a new one.</p>
           <div class="pay-part" data-booked hidden>
@@ -397,7 +384,7 @@
     </section>
     ${canPay ? `<section class="section wrap" data-trip-pay hidden>
       <div class="trip-pay" data-pay data-venmo="${esc(venmo)}" data-price="${price}" data-cards="${cards ? c.pay.cards : "off"}">
-        <div class="trip-owed"><h2>Pay for your visits</h2><p role="status"><b data-total>$${price}</b><span data-count>1 visit</span><span data-fee-line hidden></span><span data-tip-line hidden></span></p></div>
+        <div class="trip-owed"><h2>Pay for your visits</h2><p role="status"><b data-total>$${price}</b><span data-count>1 visit</span><span data-fee-line hidden></span></p></div>
         <div class="pay-form">
           ${payChoices}
         </div>
@@ -471,5 +458,5 @@
     return { page, text, all: () => Object.fromEntries(PAGES.map((p) => [p.file, page(p.id)])) };
   }
 
-  globalThis.CMRender = { PAGES, PAY, create, plain, venmoName, googleLink, visitPrice, tipChoices };
+  globalThis.CMRender = { PAGES, PAY, create, plain, venmoName, googleLink, visitPrice };
 })();

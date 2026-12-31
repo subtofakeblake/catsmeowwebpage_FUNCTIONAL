@@ -297,6 +297,7 @@ strong { font-weight: 650; }
 .days .paw { width: 32px; height: 32px; padding: 1px; color: #fff; stroke: var(--line-2); stroke-width: 4; overflow: visible; }
 .days .paw.is-on { color: var(--yellow); stroke: var(--ink); }
 .days .paw.is-new { animation: stamp .7s var(--out) backwards; }
+#main { overflow-x: clip; } /* a paw is big when it stamps, and phones would widen the page for it */
 @keyframes stamp { from { opacity: 0; transform: scale(2.4) rotate(-22deg); } }
 .trip-days .btn { width: 100%; margin-top: 22px; }
 .trip-note { margin-top: 30px; padding: 22px 26px; border-radius: 26px; background: var(--mist); }
@@ -318,6 +319,7 @@ strong { font-weight: 650; }
 .shots-part h2 { font-size: clamp(1.9rem, 2.8vw, 2.5rem); }
 .shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 22px 18px; margin: 26px 0 0; padding: 0; list-style: none; }
 .shots li > span { display: block; margin: 8px 4px 0; color: var(--ink-2); font-size: .98rem; }
+.shots .is-in { animation: pop .6s var(--out); }
 .shot { position: relative; display: block; width: 100%; aspect-ratio: 1; padding: 0; border: 0; border-radius: 26px; overflow: hidden; background: var(--mist); cursor: pointer; }
 .shot img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .7s var(--out); }
 .shot:hover img { transform: scale(1.04); }
@@ -368,22 +370,6 @@ strong { font-weight: 650; }
 .steps input:hover { border-color: var(--line-2); }
 .steps input:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 5px var(--yellow); }
 .steps > span { margin-left: 8px; color: var(--ink-2); }
-.tips { width: min(100%, 430px); min-width: 0; margin: 6px 0; padding: 0; border: 0; }
-.tips legend { margin-bottom: 12px; padding: 0; font: 700 1.35rem/1.2 var(--display); }
-.tip-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
-.tip-row + .tip-row { margin-top: 10px; }
-.tip-row label { position: relative; display: grid; -webkit-tap-highlight-color: transparent; }
-.tip-row input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.tip-row span { display: grid; place-content: center; min-height: 56px; padding: 0 4px; font: 700 1.2rem/1.25 var(--display); border: 2px solid var(--line-2); border-radius: 20px; background: #fff; text-align: center; transition: background-color .25s, border-color .25s, transform .4s var(--out); }
-.tip-row label:hover span { border-color: var(--ink); }
-.tip-row label:active span { transform: scale(.96); }
-.tip-row :checked + span { border-color: var(--ink); background: var(--yellow); }
-.tip-row :focus-visible + span { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--ink); }
-.tip-own { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 14px; font-weight: 600; }
-.tip-own span { display: flex; align-items: center; gap: 4px; width: 150px; height: 56px; padding: 0 18px; border: 2px solid var(--line-2); border-radius: 20px; background: #fff; font: 700 1.35rem/1 var(--display); }
-.tip-own span:focus-within { border-color: var(--ink); box-shadow: 0 0 0 5px var(--yellow); }
-.tip-own input { width: 100%; min-width: 0; height: 100%; padding: 0; border: 0; background: none; font: inherit; }
-.tip-own input:focus { outline: none; }
 .pay-form .btn { min-height: 62px; padding-inline: 34px; font-size: 1.12rem; }
 .pay-small { margin-top: -10px; color: var(--ink-3); font-size: .95rem; }
 .pay-ways { display: grid; gap: 12px; width: min(100%, 430px); }
@@ -450,7 +436,7 @@ strong { font-weight: 650; }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .dialog-head h2 { font-size: 1.8rem; }
 
-.toast { position: fixed; left: 50%; bottom: 26px; z-index: 90; max-width: calc(100vw - 32px); padding: 14px 24px; border-radius: 99px; background: var(--ink); color: #fff; font-weight: 600; opacity: 0; transform: translate(-50%, 24px); pointer-events: none; transition: opacity .3s, transform .5s var(--out); }
+.toast { position: fixed; left: 50%; bottom: 26px; z-index: 90; width: max-content; max-width: calc(100vw - 32px); text-align: center; text-wrap: balance; padding: 14px 24px; border-radius: 99px; background: var(--ink); color: #fff; font-weight: 600; opacity: 0; transform: translate(-50%, 24px); pointer-events: none; transition: opacity .3s, transform .5s var(--out); }
 .toast.is-on { opacity: 1; transform: translate(-50%, 0); }
 
 /* ---------- Footer: a black cat at night ---------- */
@@ -584,7 +570,6 @@ strong { font-weight: 650; }
   .pay .tag-disc span { font-size: 1.2rem; }
   .pay-form { justify-items: center; padding-top: 0; }
   .pay-part { justify-items: center; }
-  .tips legend { width: 100%; text-align: center; }
   .pay-form .btn { width: 100%; }
   .pay-scan { display: none; }
   .trip-days { width: 100%; padding-top: 0; }

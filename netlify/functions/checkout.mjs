@@ -1,4 +1,4 @@
-// Opens Stripe's own checkout page for a number of visits, any fees and a tip. Cards never touch this site.
+// Opens Stripe's own checkout page for a number of visits and any fees. Cards never touch this site.
 // The key is the private STRIPE_KEY setting in Netlify. Dates and names are never sent.
 import "../../public/assets/numbers.js";
 
@@ -25,8 +25,8 @@ export default async (req, context) => {
 
   try {
     const raw = await req.text();
-    const { visits, tip, rate = 0, fees = 0 } = raw.length < 200 ? JSON.parse(raw) : {};
-    if (!whole(fees, 0, 3e7) || !whole(visits, fees ? 0 : 1, 999) || !whole(tip, 0, 999000) || (rate !== 0 && !R.has(rate))) return json(400, { error: "amount" });
+    const { visits, rate = 0, fees = 0 } = raw.length < 200 ? JSON.parse(raw) : {};
+    if (!whole(fees, 0, 3e7) || !whole(visits, fees ? 0 : 1, 999) || (rate !== 0 && !R.has(rate))) return json(400, { error: "amount" });
 
     // The price comes from the published page or our own list of rates, never from the visitor.
     const page = await (await fetch(`${site}/pay`)).text();
@@ -35,12 +35,11 @@ export default async (req, context) => {
 
     const items = visits ? [["Cat sitting visit", price, visits]] : [];
     if (fees) items.push(["Fees", fees, 1]);
-    if (tip) items.push(["Tip", tip * 100, 1]);
     const form = new URLSearchParams({
       mode: "payment",
       success_url: `${site}/pay?paid`,
       cancel_url: `${site}/pay?back`,
-      "payment_intent_data[description]": paying(visits, fees, tip),
+      "payment_intent_data[description]": paying(visits, fees),
     });
     items.forEach(([name, cents, count], i) => {
       form.set(`line_items[${i}][price_data][currency]`, "usd");

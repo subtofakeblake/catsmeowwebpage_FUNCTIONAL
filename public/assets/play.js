@@ -136,9 +136,9 @@
         if (touched && inReach && Math.abs(ball.vx) < 1300 && performance.now() > nextBat) bat();
       }
       draw();
-      ballMoving = !!held || ball.y > 0 || ball.vy !== 0 || Math.abs(ball.vx) > 7;
+      ballMoving = seen && (!!held || ball.y > 0 || ball.vy !== 0 || Math.abs(ball.vx) > 7); // once it's off screen, the cats watch the cursor again
       if (ballMoving) { const h = hero.getBoundingClientRect(); lookAt(h.left + ball.x, h.top + H - ball.y - r); }
-      return ballMoving && seen;
+      return ballMoving;
     });
 
     const spot = (e) => { const h = hero.getBoundingClientRect(); return { x: e.clientX - h.left, y: H - (e.clientY - h.top) - r }; };

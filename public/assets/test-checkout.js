@@ -10,10 +10,10 @@
   };
   let order = null;
   try { order = JSON.parse(sessionStorage.getItem("cm-test")); } catch {}
-  if (!(order?.visits > 0) || !(order.price > 0)) return location.replace("/pay");
+  if (!(order?.visits > 0 || order?.fees > 0) || !(order.price > 0)) return location.replace("/pay");
 
   const money = (cents) => (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
-  const total = money(order.visits * order.price + order.tip * 100);
+  const total = money(order.visits * order.price + (order.fees || 0) + order.tip * 100);
   $("[data-total]").textContent = total;
   $("[data-go]").textContent = `Pay ${total}`;
   const line = (name, small, cost) => {
@@ -24,7 +24,8 @@
     li.append(left, right);
     $("[data-lines]").append(li);
   };
-  line("Cat sitting visit", `${order.visits} at ${money(order.price)} each`, money(order.visits * order.price));
+  if (order.visits) line("Cat sitting visit", `${order.visits} at ${money(order.price)} each`, money(order.visits * order.price));
+  if (order.fees) line("Fees", "", money(order.fees));
   if (order.tip) line("Tip", "", money(order.tip * 100));
 
   const form = $("form"), box = (n) => form.elements[n], wrong = $(".wrong"), go = $(".go"), fills = [...document.querySelectorAll("[data-fill]")];

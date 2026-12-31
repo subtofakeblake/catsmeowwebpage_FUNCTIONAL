@@ -63,6 +63,13 @@
     has: (n) => Number.isInteger(n) && n > 0 && n < RATES.length,
     price: (n, usual) => (rates.has(n) ? RATES[n][1] : usual),
   };
+  // $45 or $184.37, from cents
+  const money = (cents) => `$${(cents / 100).toFixed(cents % 100 ? 2 : 0)}`;
+  // What a payment is for, the way Venmo and Stripe show it.
+  const paying = (visits, fees, tip) => {
+    const [first, ...rest] = [visits && `${visits} visit${visits === 1 ? "" : "s"}`, fees && `${money(fees)} in fees`, tip && `$${tip} tip`].filter(Boolean);
+    return `Cat sitting, ${first}${rest.length ? ` plus ${rest.join(" and ")}` : ""}`;
+  };
   const START = "2020-01-01"; // days are counted from here, up to 2064
 
   const booking = {
@@ -137,6 +144,12 @@
     // Every visit is marked, or the last day is behind us.
     over: (marked) => marked.every(([, , marks]) => marks.every(Boolean)) || trips.until(marked.at(-1)[0]) < 0,
     total: (b) => trips.days(b).reduce((sum, [, n]) => sum + n, 0),
+    // What a booking still owes. Each payment remembers the fees it covered, because one can be added after the visits are paid.
+    owed: (b) => {
+      const left = (i) => Math.max(0, (i.fee || 0) - (b.payments || []).reduce((n, p) => n + (p.fees?.[i.id] || 0), 0));
+      const fees = Object.fromEntries((b.incidents || []).map((i) => [i.id, left(i)]).filter(([, n]) => n));
+      return { visits: b.paid ? 0 : trips.total(b), fees, extra: Object.values(fees).reduce((n, x) => n + x, 0) };
+    },
     // The dates in words, leaving out days without a visit at the start and the end.
     dates: (marked, every) => (every > 1 && marked.length <= 10 ? listed(marked.map(([date]) => date)) : dates(marked[0][0], marked.at(-1)[0], every)),
     // The days that aren't like the rest: "Jan 3, afternoon only".
@@ -158,6 +171,14 @@
   // Something that happened while we were watching the cats. Admin and the client's page say it with the same words.
   const incidents = {
     MOST: 30,
+    BIGGEST: 999999, // cents in a fee
+    // "184.37" or "$1,200" in cents, 0 for nothing, or null if it isn't an amount.
+    cents: (text) => {
+      const m = String(text ?? "").replace(/[\s$]/g, "").replace(/,(?=\d{3}(\D|$))/g, "").match(/^(\d{0,4})(?:\.(\d{0,2}))?$/);
+      return m ? Number(m[1]) * 100 + Number((m[2] || "").padEnd(2, "0")) : null;
+    },
+    // One that gets a fee later counts as new again.
+    key: (i) => (i.fee ? `${i.id}-${i.fee}` : i.id),
     names: (cats) => String(cats ?? "").split(/\s*,\s*(?:and\s+)?|\s*&\s*|\s+and\s+/i).filter(Boolean),
     say: ({ cat, what, date }) => {
       let words = trips.line(what, 120).replace(/[.!\s]+$/, "");
@@ -174,5 +195,5 @@
     },
   };
 
-  globalThis.CMNumbers = { year, years, rates, booking, trips, media, incidents };
+  globalThis.CMNumbers = { year, years, money, paying, rates, booking, trips, media, incidents };
 })();

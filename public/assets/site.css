@@ -312,6 +312,7 @@ strong { font-weight: 650; }
 .trip-incidents li + li { border-top: 1px solid var(--line-2); }
 .trip-incidents li p { margin: 0; font-weight: 600; }
 .trip-incidents li .more { margin-top: 4px; color: var(--ink-2); font-weight: 400; }
+.trip-incidents li .fee { margin-top: 6px; }
 .trip-incidents em { display: inline-block; margin-right: 4px; padding: 5px 10px; border-radius: 99px; background: var(--ink); color: var(--yellow); font: 700 .85rem/1 var(--body); }
 .shots-part { scroll-margin-top: 90px; }
 .shots-part h2 { font-size: clamp(1.9rem, 2.8vw, 2.5rem); }
@@ -354,6 +355,9 @@ strong { font-weight: 650; }
 .booked dt { color: var(--ink-2); }
 .booked dd { min-width: 0; margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
 .booked [data-except] dd span { display: block; }
+.booked .fee { display: block; }
+.booked .fee + .fee { margin-top: 12px; }
+.booked .fee small { display: block; color: var(--ink-2); font-weight: 400; font-size: .95rem; line-height: 1.4; text-wrap: pretty; }
 .booked + .pay-small { max-width: 430px; }
 .steps { display: flex; align-items: center; gap: 12px; }
 .steps button { display: grid; place-items: center; width: 60px; height: 60px; border: 2px solid var(--line-2); border-radius: 50%; background: #fff; cursor: pointer; transition: border-color .25s, transform .4s var(--out), opacity .25s; -webkit-tap-highlight-color: transparent; }

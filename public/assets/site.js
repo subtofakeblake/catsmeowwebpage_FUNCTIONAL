@@ -428,7 +428,10 @@
   // This device remembers which pictures, videos and incidents it has shown.
   const looked = {};
   const seenOn = (id) => { try { return JSON.parse(localStorage.getItem(`cm-seen-${id}`)) || []; } catch { return looked[id] || []; } };
+  const seenKey = (x) => CMNumbers.incidents.key(x);
+  const feeWords = (i) => `${CMNumbers.money(i.fee)}${i.left ? "" : ", paid"}`;
   const incidentCount = (list) => `${list.length} new incident${list.length === 1 ? "" : "s"}`;
+  const owedFees = (b) => b.incidents.reduce((n, i) => n + (i.left || 0), 0);
   let brought = null; // the booking that sent someone to the Pay page, so it's there right away
   let checkBooking = null, moveTo = (url) => location.replace(url); // setupPages has a smoother way
   document.addEventListener("visibilitychange", () => { if (!document.hidden) checkBooking?.(); });
@@ -456,8 +459,8 @@
       history.replaceState(history.state, "", from);
     }
     const { venmo } = pay.dataset, inCents = (rate) => Math.round(CMNumbers.rates.price(rate, pay.dataset.price) * 100); // in cents, so every total is exact
-    let rate = 0, price = inCents(rate); // some clients have a rate of their own
-    const box = $("[data-visits]", pay), go = $("[data-pay-link]", pay), card = $("[data-pay-card]", pay), oops = $("[data-oops]", pay), scan = $("[data-scan]", pay), hold = $(".tag-hold", pay), total = $("[data-total]", pay), tipLine = $("[data-tip-line]", pay);
+    let rate = 0, price = inCents(rate), fees = 0; // some clients have a rate of their own, or owe us for something like a vet bill
+    const box = $("[data-visits]", pay), go = $("[data-pay-link]", pay), card = $("[data-pay-card]", pay), oops = $("[data-oops]", pay), scan = $("[data-scan]", pay), hold = $(".tag-hold", pay), total = $("[data-total]", pay), tipLine = $("[data-tip-line]", pay), feeLine = $("[data-fee-line]", pay), tipPart = $(".tips", pay);
     const tips = $$("[name=tip]", pay), own = $("[data-own]", pay), ownBox = own && $("input", own);
     const [bookedPart, choosePart, unbooked] = ["[data-booked]", "[data-choose]", "[data-unbooked]"].map((q) => $(q));
     const title = $("#main h1"), lede = $(".band .lede"), usual = [title.textContent, lede.textContent], help = $("[data-help]");
@@ -466,19 +469,23 @@
     let most = 99, trip = null, visits = 1, each = 0, typed = 0, drawn = false; // a tip button is an amount for each visit, a custom tip is just what was typed
     const amount = (cents) => (cents / 100).toFixed(cents % 100 ? 2 : 0);
     const draw = () => {
-      const tip = each * visits + typed, sum = visits * price + tip * 100, words = `${visits} visit${visits === 1 ? "" : "s"}`;
+      if (tipPart) tipPart.hidden = !visits; // only a fee is left
+      if (!visits && tips.length) { tips.find((t) => !t.value).checked = own.hidden = true; each = typed = 0; }
+      const tip = each * visits + typed, sum = visits * price + fees + tip * 100, words = `${visits} visit${visits === 1 ? "" : "s"}`;
       total.textContent = `$${amount(sum)}`;
       total.style.setProperty("--fit", Math.min(1, 4.6 / total.textContent.replace(".", "").length).toFixed(3)); // long totals get smaller to stay on the tag
-      $("[data-count]", pay).textContent = onVisits && rate ? `${words} at $${amount(price)} each` : words;
+      feeLine.hidden = !fees || !visits;
+      feeLine.textContent = `+ ${CMNumbers.money(fees)} in fees`;
+      $("[data-count]", pay).textContent = !visits ? "in fees" : onVisits && rate ? `${words} at $${amount(price)} each` : words;
       tipLine.textContent = `+ $${tip} tip`;
       tipLine.hidden = !tip;
       $$("[data-each]", pay).forEach((el) => { el.textContent = `$${el.dataset.each * visits}`; });
-      order = { visits, tip, ...(rate && { rate }) };
+      order = { visits, tip, ...(rate && { rate }), ...(fees && { fees }) };
       spot = onVisits ? `/visits${location.search && "?see"}${location.hash}` : `/pay#${saved ? `for-${saved}${tip ? `t${tip}` : ""}` : trip ? CMNumbers.booking.write(trip, tip) : `${visits}${tip ? `t${tip}` : ""}`}`;
       if (go) $("[data-pay-words]", go).textContent = `Pay $${amount(sum)} with Venmo`;
       if (card) $("[data-card-words]", card).textContent = `Pay $${amount(sum)} by card`;
       // "Private" keeps it out of Venmo's public feed, so nobody can see that a house is empty.
-      if (venmo) go.href = `https://venmo.com/${venmo}?${new URLSearchParams({ txn: "pay", amount: (sum / 100).toFixed(2), note: `Cat sitting, ${words}${tip ? ` plus $${tip} tip` : ""}`, audience: "private" })}`;
+      if (venmo) go.href = `https://venmo.com/${venmo}?${new URLSearchParams({ txn: "pay", amount: (sum / 100).toFixed(2), note: CMNumbers.paying(visits, fees, tip), audience: "private" })}`;
       $$("[data-step]", pay).forEach((b) => { b.disabled = Number(b.dataset.step) < 0 ? visits === 1 : visits === most; });
       const codeFor = (path) => globalThis.CMQR?.(`https://catsmeowhighlands.com${path}`);
       const code = codeFor(spot) || (trip && codeFor(`/pay#${CMNumbers.booking.write({ ...trip, name: "" }, tip)}`)); // a long name doesn't fit in the scan code
@@ -511,7 +518,7 @@
     });
     wake = rest;
 
-    const within = (n) => Math.min(most, Math.max(1, n));
+    const within = (n) => Math.min(most, Math.max(fees ? 0 : 1, n));
     const setVisits = (n, typing) => {
       const next = within(n);
       if (typing && next === visits) return;
@@ -519,8 +526,9 @@
       if (box && !typing) box.value = visits;
       draw();
     };
-    if (onVisits) payFor = (n, its) => {
-      const same = n === visits && its === rate && drawn;
+    if (onVisits) payFor = (n, its, extra) => {
+      const same = n === visits && its === rate && extra === fees && drawn;
+      fees = extra;
       most = 999;
       rate = its;
       price = inCents(rate);
@@ -601,24 +609,25 @@
       }
       const first = !had, T = CMNumbers.trips, sum = T.total(b), of = b.cats ? ` with ${b.cats}` : "", last = b.days.at(-1)[0];
       had = JSON.stringify(b);
-      title.textContent = b.paid ? "Thank You!" : usual[0];
+      title.textContent = b.paid ? "Thank You!" : b.visitsPaid ? "Fees to Pay" : usual[0];
       lede.textContent = b.paid ? "Your visits are all paid."
         : b.days.every(([, , marks]) => marks.every(Boolean)) ? `Your ${sum === 1 ? "visit" : `${sum} visits`}${of} ${sum === 1 ? "is" : "are"} done. Thank you for having us!`
         : T.over(b.days) ? `Your booked dates ended on ${T.say(last)}. Thank you for having us!` : usual[1];
-      const old = seenOn(id), isNew = (x) => !old.includes(x.id), link = (words, to, cls = "") => Object.assign(make("a", `btn btn-dark ${cls}`, words), { href: `/visits?see${to && `=${to}`}#${id}` });
+      const old = seenOn(id), isNew = (x) => !old.includes(seenKey(x)), link = (words, to, cls = "") => Object.assign(make("a", `btn btn-dark ${cls}`, words), { href: `/visits?see${to && `=${to}`}#${id}` });
       const incidents = b.incidents.filter(isNew), media = b.media.filter(isNew), news = [incidents.length && link(incidentCount(incidents), "incidents", "trip-alert"), media.length && link(CMNumbers.media.count(media, "new "), "pictures", "trip-new")].filter(Boolean);
       seeVisits.replaceChildren(...(news.length ? news : [link("See your visits", "")]));
       seeVisits.hidden = false;
       help.hidden = true;
       pay.hidden = false;
       pay.parentElement.hidden = !!b.paid;
-      fill(b, sum, first ? tip : null);
+      fill(b, b.visitsPaid ? 0 : sum, first ? tip : null, owedFees(b));
     };
     $("[data-again]", help).addEventListener("click", () => follow());
     checkBooking = () => { if (had) openBooking(null); };
     // Puts a booking, or just a number of visits, on the page. No tip (null) leaves the tip the way it is.
-    const fill = (made, n, tip) => {
+    const fill = (made, n, tip, extra = 0) => {
       trip = made;
+      fees = extra;
       most = trip ? 999 : 99;
       rate = trip?.rate || 0;
       price = inCents(rate);
@@ -638,8 +647,16 @@
         $("[data-except]", bookedPart).hidden = !!one || !odd.length;
         $("[data-except] dd", bookedPart).replaceChildren(...odd.map((words) => make("span", "", words)));
         $("[data-per-day]", bookedPart).textContent = one ? `${one[1]} visit${one[1] === 1 ? "" : "s"}${one[3] ? `, ${T.half[one[3]]}` : ""}` : `${trip.each} visit${trip.each === 1 ? "" : "s"}`;
-        $("[data-in-all]", bookedPart).textContent = n;
-        $("[data-in-all]", bookedPart).nextSibling.data = ` at $${amount(price)} each`;
+        $("[data-in-all]", bookedPart).textContent = trip.visits ?? T.total(trip);
+        $("[data-in-all]", bookedPart).nextSibling.data = ` at $${amount(price)} each${trip.visitsPaid ? ", paid" : ""}`;
+        const cost = $("[data-fees]", bookedPart), extras = CMNumbers.incidents.sort(trip.incidents || []).filter((i) => i.fee).reverse();
+        cost.hidden = !extras.length;
+        $("dt", cost).textContent = extras.length === 1 ? "Fee" : "Fees";
+        $("dd", cost).replaceChildren(...extras.map((i) => {
+          const one = make("span", "fee", feeWords(i));
+          one.append(make("small", "", CMNumbers.incidents.say(i)));
+          return one;
+        }));
       }
       if (own && tip !== null) {
         const pick = tips.find((t) => (tip ? t.value * within(n) === tip : !t.value)) || tips.find((t) => t.value === "own");
@@ -728,7 +745,8 @@
         payBox.hidden = !pay && !b.paid;
         if (pay) pay.hidden = b.paid;
         $("[data-paid]", payBox).hidden = !b.paid;
-        payFor?.(sum, b.rate || 0);
+        if (pay) $("h2", pay).textContent = b.visitsPaid ? "Fees to pay" : "Pay for your visits";
+        if (!b.paid) payFor?.(b.visitsPaid ? 0 : sum, b.rate || 0, owedFees(b));
       }
       drawIncidents(b.incidents || []);
       drawShots(b.media || []);
@@ -746,7 +764,7 @@
     newest.type = alert.type = "button";
     news.hidden = newest.hidden = alert.hidden = true;
     const mine = () => location.hash.slice(1), seen = () => seenOn(mine());
-    const saveSeen = (list) => { looked[mine()] = [...new Set([...seen(), ...list.map((x) => x.id)])]; try { localStorage.setItem(`cm-seen-${mine()}`, JSON.stringify(looked[mine()])); } catch {} };
+    const saveSeen = (list) => { looked[mine()] = [...new Set([...seen(), ...list.map(seenKey)])]; try { localStorage.setItem(`cm-seen-${mine()}`, JSON.stringify(looked[mine()])); } catch {} };
     // Something counts as seen once most of it, or half a screen of it, has been in view for a moment.
     const whenSeen = (el, list) => {
       let wait;
@@ -755,7 +773,7 @@
     let happened = [];
     const drawIncidents = (list) => {
       happened = CMNumbers.incidents.sort(list);
-      const old = seen(), fresh = happened.filter((i) => !old.includes(i.id));
+      const old = seen(), fresh = happened.filter((i) => !old.includes(seenKey(i)));
       told.hidden = !happened.length;
       alert.hidden = !fresh.length;
       alert.textContent = incidentCount(fresh);
@@ -764,6 +782,7 @@
         if (fresh.includes(i)) says.prepend(make("em", "", "New"), " ");
         li.append(says);
         if (i.more) li.append(make("p", "more", i.more));
+        if (i.fee) li.append(make("p", "fee", `Fee: ${feeWords(i)}`));
         return li;
       }));
     };

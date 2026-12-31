@@ -342,12 +342,12 @@
       ${HELP(" hidden")}
       <div class="collar pay" style="--n:2" data-pay data-venmo="${esc(venmo)}" data-price="${price}" data-cards="${cards ? c.pay.cards : "off"}">
         <span class="strap" aria-hidden="true"></span>
-        <div class="plan"><div class="tag-hold" data-reveal>${TAG_HOOK}<div class="tag" data-tag><p class="tag-disc" role="status"><b data-total>$${price}</b><span data-count>1 visit</span><span data-tip-line hidden></span></p>${TAG_FRONT}</div></div></div>
+        <div class="plan"><div class="tag-hold" data-reveal>${TAG_HOOK}<div class="tag" data-tag><p class="tag-disc" role="status"><b data-total>$${price}</b><span data-count>1 visit</span><span data-fee-line hidden></span><span data-tip-line hidden></span></p>${TAG_FRONT}</div></div></div>
         <div class="pay-form" data-reveal>
           <p class="pay-lost" data-lost role="alert" hidden>This payment link didn't work. <a href="/contact">Contact us</a> and we'll send you a new one.</p>
           <div class="pay-part" data-booked hidden>
             <h2>Your visits</h2>
-            <dl class="booked"><div data-for hidden><dt>For</dt><dd data-client></dd></div><div data-of hidden><dt></dt><dd></dd></div><div><dt data-date-word>Dates</dt><dd data-dates></dd></div><div><dt>Each day</dt><dd data-per-day></dd></div><div data-except hidden><dt>Except</dt><dd></dd></div><div><dt>Visits</dt><dd><span data-in-all></span> at $${price} each</dd></div></dl>
+            <dl class="booked"><div data-for hidden><dt>For</dt><dd data-client></dd></div><div data-of hidden><dt></dt><dd></dd></div><div><dt data-date-word>Dates</dt><dd data-dates></dd></div><div><dt>Each day</dt><dd data-per-day></dd></div><div data-except hidden><dt>Except</dt><dd></dd></div><div><dt>Visits</dt><dd><span data-in-all></span> at $${price} each</dd></div><div data-fees hidden><dt></dt><dd></dd></div></dl>
             <p class="pay-small">Something not right? <a href="/contact">Contact us</a> before you pay.<span data-already hidden> Already paid? You don't need to pay again. We'll mark it here soon.</span></p>
           </div>
           <div class="pay-part" data-choose><h2 id="pay-visits">How many visits?</h2>
@@ -384,7 +384,7 @@
     </section>
     ${canPay ? `<section class="section wrap" data-trip-pay hidden>
       <div class="trip-pay" data-pay data-venmo="${esc(venmo)}" data-price="${price}" data-cards="${cards ? c.pay.cards : "off"}">
-        <div class="trip-owed"><h2>Pay for your visits</h2><p role="status"><b data-total>$${price}</b><span data-count>1 visit</span><span data-tip-line hidden></span></p></div>
+        <div class="trip-owed"><h2>Pay for your visits</h2><p role="status"><b data-total>$${price}</b><span data-count>1 visit</span><span data-fee-line hidden></span><span data-tip-line hidden></span></p></div>
         <div class="pay-form">
           ${payChoices}
         </div>

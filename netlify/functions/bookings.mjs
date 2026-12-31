@@ -33,8 +33,9 @@ const tidy = (b) => {
 };
 
 const incidentOf = (i) => {
-  const { id, date } = i || {}, what = T.line(i?.what, 120);
-  return /^[0-9a-v]{8}$/.test(id) && (date === "" || (B.fits(date) && date <= T.today())) && what ? { id, cat: T.line(i.cat, 80), what, date, more: T.lines(i.more, 400), added: new Date().toISOString() } : null;
+  const { id, date, fee = 0 } = i || {}, what = T.line(i?.what, 120);
+  if (!Number.isInteger(fee) || fee < 0 || fee > I.BIGGEST) return null;
+  return /^[0-9a-v]{8}$/.test(id) && (date === "" || (B.fits(date) && date <= T.today())) && what ? { id, cat: T.line(i.cat, 80), what, date, more: T.lines(i.more, 400), ...(fee && { fee }), added: new Date().toISOString() } : null;
 };
 
 // Two people can press buttons at the same moment, and storage can fail without saying so.
@@ -57,13 +58,15 @@ const look = async (req, context) => {
   const b = CODE.test(id) ? await box().get(id, { type: "json" }) : null;
   if (!b) return json(404, { error: "gone" });
   const { name, cats, note, from, to, every, each, plan = {}, rate = 0, media = [], incidents = [] } = b;
-  return json(200, { name, cats, note, from, to, every, each, plan, rate, days: T.marked(b), paid: !!b.paid, media, incidents });
+  const owed = T.owed(b);
+  return json(200, { name, cats, note, from, to, every, each, plan, rate, days: T.marked(b), paid: !!b.paid && !owed.extra, ...(b.paid && { visitsPaid: true }), media,
+    incidents: incidents.map((i) => (i.fee ? { ...i, left: owed.fees[i.id] || 0 } : i)) });
 };
 
 const act = async (req) => {
   const raw = await req.text();
   if (raw.length > 2e4) return json(400, { error: "wrong" });
-  const { do: what, id, booking, date, slot, on, item, incident } = JSON.parse(raw);
+  const { do: what, id, booking, date, slot, on, item, incident, nth = 1, only } = JSON.parse(raw);
   if (what === "save" && !id) {
     const trip = tidy(booking);
     if (!trip) return json(400, { error: "wrong" });
@@ -84,7 +87,14 @@ const act = async (req) => {
       return { ...b, done: { ...b.done, [date]: marks } };
     });
   }
-  if (what === "paid") return change(id, (b) => ({ ...b, paid: on ? b.paid || T.today() : "" }));
+  if (what === "paid") { // "nth" says which payment is added or undone, so doing it twice changes nothing
+    return change(id, (b) => {
+      const all = b.payments || (b.paid ? [{ on: b.paid }] : []), { fees, extra } = T.owed(b);
+      if (on ? all.length >= nth || (b.paid && !extra) : all.length < nth) return b;
+      const payments = on ? [...all, { on: T.today(), ...(extra && only !== "visits" && { fees }) }] : all.slice(0, Math.max(0, nth - 1));
+      return { ...b, paid: payments.length ? b.paid || T.today() : "", payments };
+    });
+  }
   if (what === "incident") { // a new one, or a change to one that's there
     const made = incidentOf(incident);
     if (!made) return json(400, { error: "wrong" });

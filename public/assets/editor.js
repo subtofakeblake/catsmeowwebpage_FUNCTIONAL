@@ -1002,7 +1002,7 @@ const bookingRow = ({ b, days }) => {
   const now = T.today(), day = days.find(([d]) => d === now), wait = T.until(startOf(days)), next = days.find(([d]) => d > now);
   const left = T.total(b) - days.reduce((n, d) => n + d[2].filter(Boolean).length, 0);
   const part = ([, , , half]) => (half ? ` ${T.half[half]}` : "");
-  const says = wait > 0 ? (wait === 1 ? `Starts tomorrow${part(days[0])}` : `Starts in ${wait} days`) : endOf(days) < now ? `${left ? `${visitsOf(left)} not marked. ` : ""}${b.paid ? "Paid" : "Not paid yet"}` : day ? (day[3] ? `Today's visit is in the${part(day)}` : "") : `No visit today. Next is ${shortDay(next[0])}${next[3] ? `, in the${part(next)}` : ""}`;
+  const says = wait > 0 ? (wait === 1 ? `Starts tomorrow${part(days[0])}` : `Starts in ${wait} days`) : endOf(days) < now ? `${left ? `${visitsOf(left)} not marked. ` : ""}${!b.paid ? "Not paid yet" : T.owed(b).extra ? "Fee not paid yet" : "Paid"}` : day ? (day[3] ? `Today's visit is in the${part(day)}` : "") : `No visit today. Next is ${shortDay(next[0])}${next[3] ? `, in the${part(next)}` : ""}`;
   return h("article", { class: "row booking" },
     h("div", {}, h("h3", {}, titleOf(b)), h("p", {}, `${b.name && b.cats ? `${b.cats}. ` : ""}${T.dates(days, b.every)}`), says && h("small", {}, says)),
     h("div", { class: "booking-do" }, day && todayDo(b, day), h("button", { type: "button", class: "btn btn-line", onclick: () => { openBooking = b.id; showBookings(); ui.main.parentElement.scrollTop = 0; } }, "Open")));
@@ -1017,6 +1017,8 @@ const todayDo = (b, [date, n, marks]) => {
 
 const showBooking = (b) => {
   const now = T.today(), days = T.marked(b), total = T.total(b), price = priceOf(b), ways = R.venmoName(base.pay.venmo) || base.pay.cards === "on", link = linkOf(b);
+  const { extra } = T.owed(b), forVisits = Math.round(total * price * 100), fees = (b.incidents || []).reduce((n, i) => n + (i.fee || 0), 0), times = b.payments?.length ?? (b.paid ? 1 : 0), lastPaid = b.payments?.at(-1)?.on || b.paid;
+  const pay = (on, only) => (e) => send(e.target, { do: "paid", id: b.id, on, only, nth: on ? times + 1 : times }), undo = () => h("button", { type: "button", class: "as-link", onclick: pay(false) }, "Undo");
   const slotBtn = (date, mark, i, n) => {
     const which = n > 1 ? ` (${i + 1} of ${n})` : "";
     return date > now ? h("span", { class: "slot" }, "Not yet") : h("button", { type: "button", class: "slot", "aria-pressed": String(!!mark), title: mark ? "Press to take it back" : null, "aria-label": `${shortDay(date)}${which}: ${mark ? `visited${clockOf(mark)}. Press to take it back` : "mark as visited"}`, onclick: (e) => visit(e.currentTarget, b, date, i, !mark) }, mark ? `Visited${clockOf(mark)}` : "Mark visited");
@@ -1032,12 +1034,14 @@ const showBooking = (b) => {
         h("section", { class: "panel paylink" }, h("h2", {}, "Their link"), h("p", { class: "paylink-url" }, link),
           h("div", { class: "paylink-do" }, copyBtn(link), h("a", { class: "btn btn-line", href: `/visits#${b.id}`, target: "_blank", rel: "noopener" }, "See what they see")),
           h("p", { class: "hint" }, "Only send it to them. Anyone who has the link can see the dates.")),
-        h("section", { class: "panel paylink" }, h("h2", {}, price ? `${money(total * price)} for ${visitsOf(total)}` : "Payment"),
+        h("section", { class: "panel paylink" }, h("h2", {}, b.paid && extra ? `${N.money(extra)} left to pay` : !price ? "Payment" : fees ? `${N.money(forVisits + fees)} in all` : `${money(total * price)} for ${visitsOf(total)}`),
+          fees > 0 && price > 0 && h("p", { class: "hint" }, `${N.money(forVisits)} for ${visitsOf(total)} and ${N.money(fees)} in fees.`),
           N.rates.has(b.rate) && h("p", { class: "hint" }, `${rateWords(b.rate)}.`),
           !ways && h("p", { class: "hint" }, h("b", {}, "Paying is off,"), " so their page doesn't have a way to pay. You can turn it on in Pay settings."),
           base.pay.cards === "test" && h("p", { class: "hint" }, h("b", {}, "The card button is in test mode."), " They can only really pay with Venmo. Turn it off in Pay settings before you send this."),
-          b.paid ? h("p", {}, `Marked as paid on ${T.say(b.paid, { month: "short", day: "numeric" })}. `, h("button", { type: "button", class: "as-link", onclick: (e) => send(e.target, { do: "paid", id: b.id, on: false }) }, "Undo"))
-            : [h("p", { class: "hint" }, `${ways ? "When the visits are done, their link opens the Pay page with all of this filled in. " : ""}When the money comes in, mark it here. Their page will say it's all paid instead of asking them to pay.`), h("button", { type: "button", class: "btn btn-line", onclick: (e) => send(e.target, { do: "paid", id: b.id, on: true }) }, "Mark as paid")]),
+          b.paid && h("p", {}, `Marked as paid on ${T.say(lastPaid, { month: "short", day: "numeric" })}${extra ? `, before ${N.money(extra)} in fees` : ""}. `, undo()),
+          (!b.paid || extra > 0) && [h("p", { class: "hint" }, `${ways ? "When the visits are done, their link opens the Pay page with all of this filled in. " : ""}When the money comes in, mark it here. Their page will say it's all paid instead of asking them to pay.`), h("div", { class: "paylink-do" }, h("button", { type: "button", class: "btn btn-line", onclick: pay(true) }, "Mark as paid"),
+              !b.paid && extra > 0 && h("button", { type: "button", class: "btn btn-line", onclick: pay(true, "visits") }, "Only the visits are paid"))]),
         h("button", { type: "button", class: "as-link booking-delete", onclick: async (e) => {
           const button = e.target;
           if (await dialog("Delete this booking?", [h("p", {}, `${titleOf(b)}, ${T.dates(days, b.every)}. Their link will stop working, and you can't get it back.${b.media?.length ? ` Its ${N.media.count(b.media)} get deleted too.` : ""}`)], [["", "Keep it", "btn-line"], ["yes", "Delete", "btn-danger"]]) === "yes") send(button, { do: "delete", id: b.id }, () => toast("Booking deleted"));
@@ -1050,13 +1054,13 @@ const incidentPanel = (b) => {
   const I = N.incidents, who = b.name || "Your client", box = h("section", { class: "panel paylink incidents" });
   const start = (i) => {
     const names = I.names(b.cats);
-    incident = { booking: b.id, isNew: !i, id: newCode().slice(0, 8), cat: names[0] || "", what: "", date: T.today(), more: "", ...i };
+    incident = { booking: b.id, isNew: !i, id: newCode().slice(0, 8), cat: names[0] || "", what: "", date: T.today(), more: "", ...i, fee: i?.fee ? N.money(i.fee).slice(1) : "" };
     draw();
     box.querySelector("#incident-what").focus();
   };
   const remove = async (e, i) => {
     const button = e.currentTarget;
-    if (await dialog("Delete this incident?", [h("p", {}, `“${I.say(i)}” comes off their page.`)], [["", "Keep it", "btn-line"], ["yes", "Delete", "btn-danger"]]) === "yes") send(button, { do: "forget", id: b.id, item: i.id }, () => toast("Incident deleted"));
+    if (await dialog("Delete this incident?", [h("p", {}, `“${I.say(i)}” comes off their page${i.fee ? `, and its ${N.money(i.fee)} fee comes off what they owe` : ""}.`)], [["", "Keep it", "btn-line"], ["yes", "Delete", "btn-danger"]]) === "yes") send(button, { do: "forget", id: b.id, item: i.id }, () => toast("Incident deleted"));
   };
   const fields = () => {
     const names = I.names(b.cats), now = incident, says = h("p", { class: "incident-says", role: "status" });
@@ -1069,13 +1073,14 @@ const incidentPanel = (b) => {
       show();
       if (save.disabled) return; // half a date looks empty until someone checks
       const { id, cat, what, more, isNew } = now;
-      send(save, { do: "incident", id: b.id, incident: { id, cat, what, date: now.date, more } }, () => { if (incident === now) incident = null; toast(isNew ? `Added. ${who} can see it now.` : "Changes saved"); });
+      send(save, { do: "incident", id: b.id, incident: { id, cat, what, date: now.date, more, fee: I.cents(now.fee) } }, () => { if (incident === now) incident = null; toast(isNew ? `Added. ${who} can see it now.` : "Changes saved"); });
     } }, now.isNew ? "Add incident" : "Save changes");
     const show = () => {
-      const ready = now.what.trim(), wrong = date.validity.badInput ? "Finish the date, or tick “We don't remember”." : !now.date ? "" : !N.booking.fits(now.date) ? "Check the year." : now.date > T.today() ? "That day hasn't happened yet." : "";
+      const ready = now.what.trim(), wrong = date.validity.badInput ? "Finish the date, or tick “We don't remember”." : !now.date ? "" : !N.booking.fits(now.date) ? "Check the year." : now.date > T.today() ? "That day hasn't happened yet." : I.cents(now.fee) === null ? "Type the fee like 45 or 45.50. The most is 9,999.99." : "";
+      const cost = I.cents(now.fee);
       unknown.checked = !now.date && !date.validity.badInput;
       save.disabled = !ready || !!wrong;
-      says.textContent = wrong || (ready ? I.say(now) : `Their page will say: ${I.say({ ...now, what: now.cat ? "had a hairball" : "a water bowl spilled" })}`);
+      says.textContent = wrong || (ready ? `${I.say(now)}${cost ? ` Fee: ${N.money(cost)}.` : ""}` : `Their page will say: ${I.say({ ...now, what: now.cat ? "had a hairball" : "a water bowl spilled" })}`);
       says.classList.toggle("is-ready", !!ready && !wrong);
     };
     const f = (k, label, el, hint) => h("div", { class: "f" }, h("label", { for: `incident-${k}` }, label), Object.assign(el, { id: `incident-${k}`, value: now[k] }), hint && h("p", { class: "hint" }, hint));
@@ -1086,6 +1091,7 @@ const incidentPanel = (b) => {
       f("cat", names.length ? "Which cat?" : "Cat's name (optional)", cat),
       f("what", "What happened?", h("input", { type: "text", maxlength: "120", autocomplete: "off", placeholder: now.cat ? "had a hairball" : "a water bowl spilled", oninput: put("what") })),
       h("div", { class: "f" }, h("label", { for: "incident-date" }, "What day?"), Object.assign(date, { id: "incident-date", value: now.date }), h("label", { class: "incident-unknown" }, unknown, "We don't remember")),
+      f("fee", "Fee in dollars (optional)", h("input", { type: "text", inputmode: "decimal", maxlength: "10", autocomplete: "off", placeholder: "0", oninput: put("fee") }), "Something they need to pay you back for, like a vet bill. It's added to what they owe."),
       f("more", "Anything else? (optional)", more, "Like how they're doing now, or what you did about it."),
       says, h("div", { class: "paylink-do" }, save, h("button", { type: "button", class: "btn btn-line", onclick: () => { incident = null; draw(); } }, "Cancel")));
     show();
@@ -1095,7 +1101,7 @@ const incidentPanel = (b) => {
     const list = I.sort(b.incidents || []), typing = incident?.booking === b.id;
     box.replaceChildren(h("h2", {}, "Incidents"),
       h("p", { class: "hint" }, "They see these on their page, but don't get a message about it. If it's serious, call them too."),
-      list.length ? h("ul", {}, list.filter((i) => !typing || i.id !== incident.id).map((i) => h("li", {}, h("p", {}, I.say(i)), i.more && h("p", { class: "hint" }, i.more),
+      list.length ? h("ul", {}, list.filter((i) => !typing || i.id !== incident.id).map((i) => h("li", {}, h("p", {}, I.say(i)), i.more && h("p", { class: "hint" }, i.more), i.fee && h("p", { class: "hint" }, `Fee: ${N.money(i.fee)}${b.paid && !T.owed(b).fees[i.id] ? ", paid" : ""}`),
         h("div", {}, h("button", { type: "button", class: "as-link", "aria-label": `Edit: ${I.say(i)}`, onclick: () => start(i) }, "Edit"), h("button", { type: "button", class: "as-link", "aria-label": `Delete: ${I.say(i)}`, onclick: (e) => remove(e, i) }, "Delete"))))) : "",
       typing ? fields() : list.length < I.MOST ? h("button", { type: "button", class: "btn btn-line", "data-add-incident": "", onclick: () => start() }, "Add incident") : "");
   };

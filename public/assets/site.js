@@ -342,18 +342,19 @@
       try {
         const res = await fetch(form.action, { method: "POST", body: new FormData(form), headers: { Accept: "application/json" } });
         if (!res.ok) throw new Error();
-        count("message");
-        const done = make("div", "form-done");
-        done.append($(".paw").cloneNode(true), make("h2", "", "Message sent"), make("p", "lede", "Thanks! We'll get back to you by email."));
-        done.tabIndex = -1;
-        form.replaceWith(done);
-        done.focus({ preventScroll: true });
-        Play.purr();
       } catch {
         error.textContent = "Your message didn't send. Please check your connection and try again.";
         error.hidden = false;
         submit.removeAttribute("aria-busy");
+        return;
       }
+      // It's sent, so nothing after this may say it wasn't.
+      const done = $("[data-form-done]");
+      form.replaceWith(done);
+      done.hidden = false;
+      done.focus({ preventScroll: true });
+      count("message");
+      Play.purr();
     });
   };
 

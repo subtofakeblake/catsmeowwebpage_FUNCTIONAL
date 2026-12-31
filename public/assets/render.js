@@ -62,7 +62,7 @@
     dollar: svg('<circle cx="12" cy="12" r="10.5" stroke="none"/><path fill="none" d="M12 2.800v18.400M16.600 7.600C16 6 14.300 5.200 12 5.200c-2.700 0-4.600 1.200-4.600 3.300 0 4.700 9.500 2.300 9.500 7 0 2.200-2 3.500-4.900 3.500-2.600 0-4.400-1-5-2.700"/>'),
     star: svg('<path d="M12 3.800l2.500 5.100 5.700.800-4.100 4 1 5.600-5.100-2.700-5.100 2.700 1-5.600-4.100-4 5.700-.800z"/>'),
     close: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
-    paw: '<svg class="paw" viewBox="0 0 64 64" aria-hidden="true"><ellipse cx="32" cy="43" rx="16" ry="13"/><ellipse cx="12.500" cy="25" rx="6.500" ry="8.500" transform="rotate(-24 12.500 25)"/><ellipse cx="25" cy="13.500" rx="6.800" ry="9"/><ellipse cx="39" cy="13.500" rx="6.800" ry="9"/><ellipse cx="51.500" cy="25" rx="6.500" ry="8.500" transform="rotate(24 51.500 25)"/></svg>',
+    paw: '<svg class="paw" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 32.500c8.800 0 14.500 3.700 17.600 9 1.900 3.200 2.900 5.800 2.900 8.900 0 5.500-4.200 9.100-9.300 9.100-4.300 0-6.700-2.100-11.200-2.100s-6.900 2.100-11.200 2.100c-5.100 0-9.300-3.600-9.300-9.100 0-3.100 1-5.700 2.900-8.900 3.100-5.300 8.800-9 17.600-9z"/><ellipse cx="9.4" cy="30.5" rx="7.6" ry="9.4" transform="rotate(-20 9.4 30.5)"/><ellipse cx="22.8" cy="15.2" rx="8" ry="10.4" transform="rotate(-6 22.8 15.2)"/><ellipse cx="41.2" cy="15.2" rx="8" ry="10.4" transform="rotate(6 41.2 15.2)"/><ellipse cx="54.6" cy="30.5" rx="7.6" ry="9.4" transform="rotate(20 54.6 30.5)"/></svg>',
   };
   const HELP = (hidden) => `<div class="trip-help" data-help${hidden}><a class="btn btn-dark" href="/contact">Contact us</a><button type="button" class="btn btn-dark" data-again hidden>Try again</button></div>`;
   const PAID = `<p class="trip-paid" data-paid hidden>${ICONS.paw}<span>All paid. Thank you!</span></p>`;
@@ -336,6 +336,7 @@
         <p class="form-error" data-form-error role="alert" hidden></p>
         <button type="submit" class="btn btn-dark"><span${mark("contact.button")}>${text("contact.button")}</span>${ICONS.arrow}</button>
       </form>
+      <div class="form-done" data-form-done tabindex="-1" hidden>${ICONS.paw}<h2>Message sent</h2><p class="lede">Thanks! We'll get back to you by email.</p></div>
     </section>`,
 
       pay: () => (canPay ? `<section class="section wrap">

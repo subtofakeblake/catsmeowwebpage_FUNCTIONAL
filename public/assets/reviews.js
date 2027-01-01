@@ -9,6 +9,22 @@
     messagingSenderId: "207029228993",
     appId: "1:207029228993:web:c3f822c187299641d64b40",
   };
+  /* Last names become an initial: "Allison Smith" is "Allison S." and "Dean & Michelle Smith" is "Dean & Michelle S." */
+  const TITLE = /^(mr|mrs|ms|miss|mx|dr|the)\.?$/i, ENDING = /^(jr|sr|ii|iii|iv)\.?$/i, FAMILY = /^family$/i;
+  const person = (part) => {
+    const words = part.split(/\s+/).filter((w) => /\p{L}/u.test(w)), titles = [];
+    if (words.some((w) => /['\u2019]s$/i.test(w))) return part; // like "Luna's mom"
+    while (words.length > 1 && TITLE.test(words[0])) titles.push(words.shift());
+    while (words.length > 1 && ENDING.test(words.at(-1))) words.pop();
+    const family = words.length > 1 && FAMILY.test(words.at(-1)) ? [words.pop()] : [];
+    if (words.length < 2 && !titles.length && !family.length) return part;
+    const last = `${words.at(-1).match(/\p{L}/u)[0].toUpperCase()}.`;
+    return [...titles, ...(words.length > 1 ? [words[0]] : []), last, ...family].join(" ");
+  };
+  const shortName = (name) => {
+    const [, who, more] = name.trim().match(/^([^(]*?)(\s*\(.*)?$/s);
+    return who.split(/(\s*[&+,/]\s*|\s+and\s+)/i).map((part, i) => (i % 2 ? part : person(part))).join("") + (more || "");
+  };
   const read = async () => {
     const out = [];
     let page = "";
@@ -22,7 +38,7 @@
         const f = d.fields || {};
         out.push({
           id: d.name.split("/").pop(),
-          author: String(f.author?.stringValue || ""),
+          author: shortName(String(f.author?.stringValue || "")),
           text: String(f.text?.stringValue || ""),
           rating: Math.min(5, Math.max(0, Math.round(Number(f.rating?.integerValue ?? f.rating?.doubleValue) || 0))),
           at: Date.parse(f.createdAt?.timestampValue || "") || 0,
@@ -48,7 +64,7 @@
   };
   let pending = null;
   globalThis.CMReviews = {
-    config, sentOn, day, nice, when, same,
+    config, sentOn, day, nice, when, same, shortName,
     load: () => (pending ||= read().catch((e) => { pending = null; throw e; })),
     forget: () => { pending = null; },
   };

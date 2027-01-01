@@ -325,7 +325,7 @@
     <dialog class="dialog" data-review-dialog aria-labelledby="review-title">
       <form class="form" data-review-form novalidate>
         <div class="dialog-head"><h2 id="review-title">Submit Your Review</h2><button class="icon-btn" type="button" data-close aria-label="Close">${ICONS.close}</button></div>
-        <label class="field"><span>Your Name</span><input name="author" autocomplete="name" maxlength="80" required></label>
+        <label class="field"><span>Your Name</span><input name="author" autocomplete="name" maxlength="80" required><small>Only your first name and last initial will show.</small></label>
         <fieldset class="field stars-field"><legend>Rating</legend><div class="star-input">${[5, 4, 3, 2, 1].map((n) => `<input type="radio" name="rating" id="star-${n}" value="${n}" required><label for="star-${n}"><span class="visually-hidden">${n} star${n > 1 ? "s" : ""}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.600l2.900 5.900 6.500.950-4.700 4.600 1.100 6.450L12 17.450 6.200 20.500l1.100-6.450-4.700-4.600 6.500-.950z"/></svg></label>`).join("")}</div></fieldset>
         <label class="field"><span>Write your review</span><textarea name="text" rows="5" maxlength="2000" required></textarea></label>
         <p class="form-error" data-form-error role="alert" hidden></p>

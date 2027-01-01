@@ -219,7 +219,7 @@
   };
 
   /* ---------- Reviews ---------- */
-  const { config: FIREBASE, load: loadReviews, forget: forgetReviews, sentOn, day, nice, when, same } = globalThis.CMReviews;
+  const { config: FIREBASE, load: loadReviews, forget: forgetReviews, sentOn, day, nice, when, same, shortName } = globalThis.CMReviews;
 
   const stars = (n) => {
     const wrap = make("div", "stars");
@@ -324,7 +324,7 @@
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       const data = new FormData(form);
-      const review = { author: String(data.get("author") || "").trim(), rating: Number(data.get("rating")), text: String(data.get("text") || "").trim() };
+      const review = { author: shortName(String(data.get("author") || "")), rating: Number(data.get("rating")), text: String(data.get("text") || "").trim() };
       error.hidden = !!(review.author && review.rating && review.text);
       if (!error.hidden) { error.textContent = "Please add your name, a star rating and your review."; return; }
       submit.setAttribute("aria-busy", "true");
